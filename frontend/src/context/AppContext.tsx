@@ -86,8 +86,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast('Removed from Comparison', 'Institute removed from comparison matrix.', 'info');
         return prev.filter((id) => id !== instituteId);
       } else {
-        if (prev.length >= 4) {
-          showToast('Comparison Limit Reached', 'You can compare up to 4 institutes side by side.', 'error');
+        if (prev.length >= 5) {
+          showToast('Comparison Limit Reached', 'You can select up to 5 institutes for comparison. Deselect one to add another.', 'error');
           return prev;
         }
         showToast('Added to Comparison', 'Institute added to comparison matrix.', 'success');

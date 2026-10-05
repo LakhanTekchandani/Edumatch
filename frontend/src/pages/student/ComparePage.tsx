@@ -34,7 +34,7 @@ export const ComparePage: React.FC = () => {
               <Scale className="w-6 h-6 text-[#128C7E]" /> Side-by-Side Institute Comparison
             </h1>
             <p className="text-xs text-[#737373] mt-1">
-              Comparing {comparedInstitutes.length} of 4 maximum institutes across structured dimensions.
+              Comparing {comparedInstitutes.length} of 5 maximum institutes across structured dimensions.
             </p>
           </div>
 
@@ -50,7 +50,7 @@ export const ComparePage: React.FC = () => {
                 to="/explore"
                 className="px-4 py-2 bg-[#128C7E] hover:bg-[#075E54] text-white rounded-xl text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
               >
-                <Plus className="w-4 h-4" /> Add Institute
+                <Plus className="w-4 h-4" /> Select More Institutes
               </Link>
             </div>
           )}
@@ -60,7 +60,7 @@ export const ComparePage: React.FC = () => {
           <EmptyState
             icon={Scale}
             title="No institutes added to comparison."
-            description="Explore institutes and click the scale icon to compare fees, facilities, and verified alumni ratings side-by-side."
+            description="Filter institutes on the Explore page, click 'Compare up to 5', and select up to 5 institutes to evaluate side-by-side."
             actionLabel="Explore Institutes to Compare"
             onAction={() => window.location.href = '/explore'}
           />

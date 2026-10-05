@@ -305,7 +305,7 @@ export const LandingPage: React.FC = () => {
               Compare Coaching Institutes Side-by-Side
             </h3>
             <p className="text-sm text-[#737373]">
-              Compare up to 4 institutes across location, batch size, exact course fees, facilities, and verified alumni ratings.
+              Compare up to 5 institutes across location, batch size, exact course fees, facilities, and verified alumni ratings.
             </p>
           </div>
 

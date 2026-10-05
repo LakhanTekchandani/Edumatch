@@ -17,15 +17,17 @@ import {
   Scale,
   Building2,
   ChevronRight,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Check
 } from 'lucide-react';
 
 export const ExplorePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { shortlist, compareList, toggleShortlist, toggleCompare, isInShortlist, isInCompare } = useApp();
+  const { shortlist, compareList, toggleShortlist, toggleCompare, clearCompare, isInShortlist, isInCompare } = useApp();
 
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [isCompareMode, setIsCompareMode] = useState<boolean>(false);
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState<string>(searchParams.get('search') || '');
@@ -77,7 +79,7 @@ export const ExplorePage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">
+    <div className={`min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8 ${(compareList.length > 0 || isCompareMode) ? 'pb-28' : ''}`}>
       <div className="max-w-7xl mx-auto space-y-8">
         
         {/* Header */}
@@ -214,6 +216,32 @@ export const ExplorePage: React.FC = () => {
           {/* MAIN INSTITUTE CARDS GRID */}
           <div className="md:col-span-3 space-y-4">
             
+            {/* Results Header with Compare Control */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-[#e3e3df] rounded-2xl p-4 shadow-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-extrabold text-sm text-[#0f1a0f]">
+                  {institutes.length} {institutes.length === 1 ? 'institute' : 'institutes'} found
+                </span>
+                {compareList.length > 0 && (
+                  <span className="text-xs text-[#128C7E] bg-[#d4f0e1] border border-[#25D366]/40 px-2 py-0.5 rounded-full font-bold">
+                    {compareList.length} / 5 selected
+                  </span>
+                )}
+              </div>
+
+              <button
+                onClick={() => setIsCompareMode(!isCompareMode)}
+                className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                  isCompareMode
+                    ? 'bg-[#128C7E] text-white border-[#128C7E] shadow-sm'
+                    : 'bg-[#f3f3ef] text-[#128C7E] border-[#128C7E]/40 hover:bg-[#d4f0e1]'
+                }`}
+              >
+                <Scale className="w-4 h-4" />
+                <span>{isCompareMode ? 'Exit Selection Mode' : 'Compare up to 5'}</span>
+              </button>
+            </div>
+
             {loading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <CardSkeleton />
@@ -236,8 +264,36 @@ export const ExplorePage: React.FC = () => {
                   return (
                     <div
                       key={inst.id}
-                      className="bg-white border border-[#e3e3df] rounded-2xl p-5 hover:border-[#25D366] hover:shadow-md transition-all flex flex-col justify-between space-y-4 shadow-xs group"
+                      className={`bg-white border rounded-2xl p-5 hover:border-[#25D366] hover:shadow-md transition-all flex flex-col justify-between space-y-4 shadow-xs group ${
+                        compared ? 'border-[#25D366] bg-[#fcfdfc]' : 'border-[#e3e3df]'
+                      }`}
                     >
+                      {/* Selection Control (Shown ONLY in Compare Selection Mode) */}
+                      {isCompareMode && (
+                        <div
+                          onClick={() => toggleCompare(inst.id)}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
+                            compared
+                              ? 'bg-[#d4f0e1] border-[#25D366] text-[#128C7E] shadow-xs'
+                              : 'bg-[#f3f3ef] border-[#e3e3df] text-[#737373] hover:border-[#128C7E] hover:text-[#0f1a0f]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
+                              compared ? 'bg-[#128C7E] border-[#128C7E] text-white' : 'border-[#737373] bg-white'
+                            }`}>
+                              {compared && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
+                            <span className="font-semibold text-xs text-[#0f1a0f]">
+                              {compared ? 'Selected for Comparison' : 'Select for Comparison'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-[#737373]">
+                            {compared ? 'Click to deselect' : 'Max 5'}
+                          </span>
+                        </div>
+                      )}
+
                       {/* Top Header Card */}
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
@@ -321,7 +377,10 @@ export const ExplorePage: React.FC = () => {
                           </button>
 
                           <button
-                            onClick={() => toggleCompare(inst.id)}
+                            onClick={() => {
+                              toggleCompare(inst.id);
+                              if (!isCompareMode) setIsCompareMode(true);
+                            }}
                             className={`p-2 rounded-xl border transition-colors ${
                               compared
                                 ? 'bg-[#d4f0e1] border-[#25D366]/40 text-[#128C7E]'
@@ -354,6 +413,60 @@ export const ExplorePage: React.FC = () => {
         </div>
 
       </div>
+
+      {/* STICKY BOTTOM COMPARISON BAR */}
+      {(compareList.length > 0 || isCompareMode) && (
+        <div className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#e3e3df] shadow-2xl py-3.5 px-4 sm:px-6 lg:px-8">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            
+            <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#d4f0e1] border border-[#25D366]/40 flex items-center justify-center text-[#128C7E] shrink-0">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs sm:text-sm font-bold text-[#0f1a0f]">
+                    {compareList.length === 5 ? (
+                      <span className="text-[#128C7E]">5 / 5 selected (Maximum)</span>
+                    ) : (
+                      <span>{compareList.length} {compareList.length === 1 ? 'institute' : 'institutes'} selected</span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#737373] hidden sm:block">
+                    {compareList.length === 5
+                      ? 'Maximum 5 institutes reached. Click Compare Now to see side-by-side table.'
+                      : 'Select up to 5 institutes from your search results to compare.'}
+                  </div>
+                </div>
+              </div>
+
+              {compareList.length > 0 && (
+                <button
+                  onClick={clearCompare}
+                  className="text-xs text-[#737373] hover:text-rose-600 font-semibold px-2.5 py-1.5 rounded-xl hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
+                >
+                  Clear Selection
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+              <Link
+                to="/student/compare"
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all ${
+                  compareList.length > 0
+                    ? 'bg-[#128C7E] hover:bg-[#075E54] text-white cursor-pointer'
+                    : 'bg-[#e3e3df] text-[#737373] cursor-not-allowed pointer-events-none'
+                }`}
+              >
+                <span>Compare Now</span>
+                <ChevronRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+          </div>
+        </div>
+      )}
     </div>
   );
 };
