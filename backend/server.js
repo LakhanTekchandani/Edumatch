@@ -9,6 +9,30 @@ const reviews = require('./routes/reviews');
 const shortlist = require('./routes/shortlist');
 
 const app = express();
+let databaseStartup;
+let indexesReady = false;
+
+function ensureDatabaseReady() {
+    if (databaseStartup) return databaseStartup;
+    if (indexesReady && mongoose.connection.readyState === 1) return Promise.resolve();
+
+    databaseStartup = (async () => {
+        if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET) < 32) {
+            throw Object.assign(new Error('Set JWT_SECRET to a random value of at least 32 bytes.'), {
+                code: 'INVALID_JWT_SECRET'
+            });
+        }
+        if (mongoose.connection.readyState !== 1) await connectDB();
+        if (!indexesReady) {
+            await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+            indexesReady = true;
+        }
+    })().finally(() => {
+        databaseStartup = undefined;
+    });
+    return databaseStartup;
+}
+
 app.disable('x-powered-by');
 app.use((req, res, next) => {
     const allowed = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173').split(',').map(origin => origin.trim());
@@ -22,15 +46,24 @@ app.use((req, res, next) => {
     }
     next();
 });
-app.get(['/', '/api/health'], (req, res) => {
-    const ready = mongoose.connection.readyState === 1;
-    res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
-});
-app.use(['/api/institute/verification', '/api/institute/profile'], express.json({ limit: '9mb' }));
-app.use('/api', express.json({ limit: '128kb' }), (req, res, next) => {
+async function requireDatabase(req, res, next) {
     res.set('Cache-Control', 'no-store');
-    next();
+    try {
+        await ensureDatabaseReady();
+        next();
+    } catch (error) {
+        const reason = !process.env.MONGO_URI ? 'Missing MONGO_URI' : error.code === 'INVALID_JWT_SECRET'
+            ? error.code : error.name;
+        console.error('EduMatch API initialization failed', reason);
+        res.status(503).json({ status: 'unavailable' });
+    }
+}
+app.get(['/', '/api/health'], requireDatabase, (req, res) => {
+    res.json({ status: 'ok' });
 });
+app.use('/api', requireDatabase);
+app.use(['/api/institute/verification', '/api/institute/profile'], express.json({ limit: '9mb' }));
+app.use('/api', express.json({ limit: '128kb' }));
 app.use('/api/auth', auth);
 app.use('/api/institutes', discovery);
 app.use('/api/institute', institute);
@@ -49,11 +82,7 @@ app.use((error, req, res, next) => {
 });
 
 async function start() {
-    if (!process.env.JWT_SECRET || Buffer.byteLength(process.env.JWT_SECRET) < 32) {
-        throw new Error('Set JWT_SECRET to a random value of at least 32 bytes.');
-    }
-    await connectDB();
-    await Promise.all(Object.values(mongoose.models).map(model => model.init()));
+    await ensureDatabaseReady();
     const port = Number(process.env.PORT || 5000);
     app.listen(port, () => console.log(`EduMatch API listening on port ${port}`));
 }
