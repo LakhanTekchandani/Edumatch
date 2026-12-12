@@ -31,7 +31,10 @@ async function request<T>(path: string, method = 'GET', data?: unknown): Promise
     if (result.status === 401 && token && token === getToken() && !['/auth/login', '/auth/register'].includes(path)) {
       window.dispatchEvent(new Event('edumatch:session-expired'));
     }
-    throw new ApiError(result.status, body?.message ?? 'The request failed. Try again.');
+    const message = [502, 503, 504].includes(result.status)
+      ? 'The EduMatch backend is temporarily unavailable. Try again when the API is back online.'
+      : 'The request failed. Try again.';
+    throw new ApiError(result.status, body?.message ?? message);
   }
   if (result.status === 204 || result.status === 201 && body === undefined) return undefined as T;
   if (body === undefined) throw new ApiError(0, 'EduMatch API URL is not configured correctly.');

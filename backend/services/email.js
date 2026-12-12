@@ -1,10 +1,14 @@
 const { fail } = require('./validation');
 
-async function sendCode(address, code, purpose) {
-    const sender = process.env.BREVO_SENDER_EMAIL;
-    if (!process.env.BREVO_API_KEY || !sender) {
+function requireEmailConfiguration() {
+    if (!process.env.BREVO_API_KEY?.trim() || !process.env.BREVO_SENDER_EMAIL?.trim()) {
         fail(503, 'Email delivery is temporarily unavailable.');
     }
+}
+
+async function sendCode(address, code, purpose) {
+    requireEmailConfiguration();
+    const sender = process.env.BREVO_SENDER_EMAIL.trim();
 
     const subjects = {
         registration: 'Verify your email',
@@ -16,7 +20,7 @@ async function sendCode(address, code, purpose) {
     try {
         response = await fetch('https://api.brevo.com/v3/smtp/email', {
             method: 'POST',
-            headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
+            headers: { 'api-key': process.env.BREVO_API_KEY.trim(), 'content-type': 'application/json' },
             body: JSON.stringify({
                 sender: { name: 'EduMatch', email: sender },
                 to: [{ email: address }],
@@ -34,4 +38,4 @@ async function sendCode(address, code, purpose) {
     }
 }
 
-module.exports = { sendCode };
+module.exports = { sendCode, requireEmailConfiguration };

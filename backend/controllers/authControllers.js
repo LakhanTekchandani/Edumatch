@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const Institute = require('../models/Institute');
 const { issueCode, consumeCode } = require('../services/otp');
+const { requireEmailConfiguration } = require('../services/email');
 const { sessionToken } = require('../services/auth');
 const { email, fail, password, phone, text } = require('../services/validation');
 
@@ -79,7 +80,9 @@ async function verifyOTP(req, res) {
 }
 
 async function requestReset(req, res) {
-    const user = await User.findOne({ email: email(req.body?.email), isEmailVerified: true });
+    const address = email(req.body?.email);
+    requireEmailConfiguration();
+    const user = await User.findOne({ email: address, isEmailVerified: true });
     if (user) {
         try {
             await issueCode(user, 'reset');
