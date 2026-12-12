@@ -1,14 +1,6 @@
 const mongoose = require('mongoose');
 
-const connectdb =async()=>{
-try{
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log("MongoDB is connected Successfully")
-}
-catch(err){
-     console.error("MongoDB connection failed:", err.message);
-     process.exit(1);
-}
+module.exports = async function connectDB() {
+    if (!process.env.MONGO_URI) throw new Error('Set MONGO_URI before starting EduMatch.');
+    await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
 };
-
-module.exports = connectdb;

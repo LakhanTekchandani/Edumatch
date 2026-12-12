@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Review } from '../../types';
 import { StarRating } from '../../components/common/StarRating';
 import { MessageSquare, Building, Edit3, X } from 'lucide-react';
@@ -11,6 +12,8 @@ export const InstituteReviewsPage: React.FC = () => {
   const { showToast } = useApp();
 
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Response Modal state
@@ -18,17 +21,21 @@ export const InstituteReviewsPage: React.FC = () => {
   const [responseText, setResponseText] = useState<string>('');
   const [officialRole, setOfficialRole] = useState<string>('Academic Director');
 
-  useEffect(() => {
-    loadReviews();
-  }, [user]);
-
-  const loadReviews = async () => {
+  const loadReviews = useCallback(async () => {
     if (!user?.instituteId) return;
     setLoading(true);
-    const data = await api.getReviewsForInstitute(user.instituteId);
-    setReviews(data);
-    setLoading(false);
-  };
+    try {
+      setReviews(await api.getOwnInstituteReviews());
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.instituteId]);
+
+  useEffect(() => {
+    void loadReviews();
+  }, [loadReviews]);
 
   const handleOpenResponse = (rev: Review) => {
     setActiveReviewId(rev.id);
@@ -40,10 +47,17 @@ export const InstituteReviewsPage: React.FC = () => {
     e.preventDefault();
     if (!activeReviewId) return;
 
-    await api.respondToReview(activeReviewId, responseText, officialRole);
-    showToast('Response Published', 'Official institute response published.', 'success');
-    setActiveReviewId(null);
-    loadReviews();
+    setSaving(true);
+    try {
+      const updated = await api.respondToReview(activeReviewId, responseText, officialRole);
+      setReviews(previous => previous.map(review => review.id === updated.id ? updated : review));
+      showToast('Response published', undefined, 'success');
+      setActiveReviewId(null);
+    } catch (error) {
+      showToast('Could not publish response', errorMessage(error), 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -60,7 +74,9 @@ export const InstituteReviewsPage: React.FC = () => {
           </p>
         </div>
 
-        {reviews.length === 0 ? (
+        {loading ? <p role="status">Loading reviews…</p> : loadError ? <div role="alert" className="text-sm text-rose-700">
+          <p>{loadError}</p><Link to="/institute/verification" className="underline">View verification status</Link>
+        </div> : reviews.length === 0 ? (
           <div className="bg-white border border-[#e3e3df] rounded-2xl p-8 text-center space-y-2 shadow-xs">
             <MessageSquare className="w-10 h-10 text-[#737373] mx-auto" />
             <h3 className="font-bold text-[#0f1a0f] text-base">No Student Reviews Yet</h3>
@@ -166,7 +182,7 @@ export const InstituteReviewsPage: React.FC = () => {
                   Cancel
                 </button>
                 <button
-                  type="submit"
+                  type="submit" disabled={saving}
                   className="px-5 py-2 rounded-xl bg-[#128C7E] hover:bg-[#075E54] text-white text-xs font-semibold shadow-xs transition-colors"
                 >
                   Publish Response

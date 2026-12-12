@@ -1,110 +1,139 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
-import { Institute } from '../../types';
+import { api, errorMessage } from '../../services/api';
+import type { CourseFeeInfo, Institute } from '../../types';
 
-export const InstituteProfileManager: React.FC = () => {
-  const { user } = useAuth();
+const fieldClass = 'mt-1 w-full rounded-xl border border-[#e3e3df] bg-[#f3f3ef] p-2.5';
+const modes: Institute['mode'][] = ['Offline', 'Online', 'Hybrid'];
+const splitList = (input: string) => input.split('\n').map(item => item.trim()).filter(Boolean);
+
+function ModeSelect({ value, onChange }: { value: Institute['mode']; onChange: (mode: Institute['mode']) => void }) {
+  return <select className={fieldClass} value={value} onChange={event => onChange(event.target.value as Institute['mode'])}>
+    {modes.map(mode => <option key={mode}>{mode}</option>)}
+  </select>;
+}
+
+export function InstituteProfileManager() {
   const { showToast } = useApp();
-  const [institute, setInstitute] = useState<Institute | null>(null);
-
-  const [tagline, setTagline] = useState<string>('');
-  const [about, setAbout] = useState<string>('');
-  const [batchInfo, setBatchInfo] = useState<string>('');
-  const [phone, setPhone] = useState<string>('');
-  const [website, setWebsite] = useState<string>('');
+  const [profile, setProfile] = useState<Institute | null>(null);
+  const [facilities, setFacilities] = useState('');
+  const [photos, setPhotos] = useState('');
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoInputKey, setPhotoInputKey] = useState(0);
+  const [batchYears, setBatchYears] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    if (user?.instituteId) {
-      api.getInstituteById(user.instituteId).then((inst) => {
-        if (inst) {
-          setInstitute(inst);
-          setTagline(inst.tagline);
-          setAbout(inst.about);
-          setBatchInfo(inst.batchInfo);
-          setPhone(inst.contact.phone);
-          setWebsite(inst.contact.website || '');
-        }
-      });
-    }
-  }, [user]);
+    let current = true;
+    api.getOwnInstitute().then(item => {
+      if (!current) return;
+      setProfile(item);
+      setFacilities(item.facilities.join('\n'));
+      setPhotos((item.photos ?? []).join('\n'));
+      setBatchYears((item.batchYears ?? []).join('\n'));
+    }).catch(err => {
+      if (current) setError(errorMessage(err));
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, []);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    showToast('Profile Updated', 'Institute details saved successfully.', 'success');
-  };
+  function change(values: Partial<Institute>) {
+    setProfile(previous => previous && { ...previous, ...values });
+  }
+
+  function changeCourse(index: number, updates: Partial<CourseFeeInfo>) {
+    setProfile(previous => previous && { ...previous,
+      courses: previous.courses.map((course, courseIndex) => courseIndex === index ? { ...course, ...updates } : course)
+    });
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!profile) return;
+    setError('');
+    if (photoFiles.length > 3 || photoFiles.some(file => file.size > 2 * 1024 * 1024)) {
+      setError('Add up to three new photos at a time, each up to 2 MB.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await api.updateInstitute({ ...profile, facilities: splitList(facilities),
+        photos: splitList(photos), batchYears: splitList(batchYears) }, photoFiles);
+      setProfile(updated);
+      setPhotos((updated.photos ?? []).join('\n'));
+      setPhotoFiles([]);
+      setPhotoInputKey(key => key + 1);
+      showToast('Institute profile saved', undefined, 'success');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) return <p className="p-8 text-center" role="status">Loading institute profile…</p>;
+  if (!profile) return <p className="p-8 text-center text-rose-700" role="alert">{error}</p>;
+  if (profile.verificationStatus !== 'verified') return (
+    <section className="mx-auto max-w-2xl p-8 space-y-3">
+      <h1 className="text-2xl font-bold">Institute profile</h1>
+      <p>Complete verification to publish and edit your listing.</p>
+      <Link className="text-[#075E54] underline" to="/institute/verification">View verification status</Link>
+    </section>
+  );
 
   return (
-    <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div className="border-b border-[#e3e3df] pb-4">
-          <h1 className="text-2xl font-extrabold text-[#0f1a0f]">Manage Institute Profile</h1>
-          <p className="text-xs text-[#737373] mt-1">Update public details, batch info, and official contacts.</p>
+    <section className="mx-auto max-w-4xl px-4 py-10 space-y-5">
+      <h1 className="text-2xl font-bold">Manage institute profile</h1>
+      <form onSubmit={save} className="bg-white rounded-2xl border border-[#e3e3df] p-6 space-y-5 text-sm">
+        <div className="grid sm:grid-cols-2 gap-4">
+          <label>Institute name<input className={fieldClass} required value={profile.name} onChange={e => change({ name: e.target.value })} /></label>
+          <label>Tagline<input className={fieldClass} value={profile.tagline} onChange={e => change({ tagline: e.target.value })} /></label>
+          <label>City<input className={fieldClass} required value={profile.location.city} onChange={e => change({ location: { ...profile.location, city: e.target.value } })} /></label>
+          <label>State<input className={fieldClass} required value={profile.location.state} onChange={e => change({ location: { ...profile.location, state: e.target.value } })} /></label>
+          <label>Address<input className={fieldClass} required value={profile.location.address} onChange={e => change({ location: { ...profile.location, address: e.target.value } })} /></label>
+          <label>Institute mode<ModeSelect value={profile.mode} onChange={mode => change({ mode })} /></label>
+          <label>Contact email<input className={fieldClass} type="email" required value={profile.contact.email} onChange={e => change({ contact: { ...profile.contact, email: e.target.value } })} /></label>
+          <label>Contact phone<input className={fieldClass} type="tel" required value={profile.contact.phone} onChange={e => change({ contact: { ...profile.contact, phone: e.target.value } })} /></label>
+          <label>Official website<input className={fieldClass} type="url" value={profile.contact.website ?? ''} onChange={e => change({ contact: { ...profile.contact, website: e.target.value } })} /></label>
+          <label>Batch years (one per line)<textarea className={fieldClass} value={batchYears} onChange={e => setBatchYears(e.target.value)} placeholder="2025-2026" /></label>
         </div>
+        <label className="block">About the institute<textarea className={fieldClass} rows={4} value={profile.about} onChange={e => change({ about: e.target.value })} /></label>
+        <label className="block">Batch details<textarea className={fieldClass} rows={2} value={profile.batchInfo} onChange={e => change({ batchInfo: e.target.value })} /></label>
+        <label className="block">Facilities (one per line)<textarea className={fieldClass} rows={2} value={facilities} onChange={e => setFacilities(e.target.value)} /></label>
+        <label className="block">Photo URLs (one HTTPS URL per line)<textarea className={fieldClass} rows={2} value={photos} onChange={e => setPhotos(e.target.value)} /></label>
 
-        <form onSubmit={handleSave} className="bg-white border border-[#e3e3df] rounded-2xl p-6 space-y-4 text-xs shadow-xs">
-          <div>
-            <label className="block text-[#2d4a2d] font-medium mb-1">Tagline Concept</label>
-            <input
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
-            />
-          </div>
+        <label className="block">Upload new photos (up to three JPEG or PNG files)
+          <input key={photoInputKey} className={fieldClass} type="file" multiple accept=".jpg,.jpeg,.png"
+            onChange={event => setPhotoFiles(Array.from(event.target.files ?? []))} />
+        </label>
 
-          <div>
-            <label className="block text-[#2d4a2d] font-medium mb-1">About Institute</label>
-            <textarea
-              rows={4}
-              value={about}
-              onChange={(e) => setAbout(e.target.value)}
-              className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[#2d4a2d] font-medium mb-1">Batch Schedule & Info</label>
-            <textarea
-              rows={2}
-              value={batchInfo}
-              onChange={(e) => setBatchInfo(e.target.value)}
-              className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[#2d4a2d] font-medium mb-1">Contact Phone</label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
-              />
+        <fieldset className="space-y-3">
+          <legend className="font-bold">Courses and fees</legend>
+          {profile.courses.map((course, index) => (
+            <div key={index} className="grid gap-3 sm:grid-cols-2 border border-[#e3e3df] rounded-xl p-4">
+              <label>Course name<input className={fieldClass} required value={course.courseName} onChange={e => changeCourse(index, { courseName: e.target.value })} /></label>
+              <label>Exam or category<input className={fieldClass} required value={course.examCategory} onChange={e => changeCourse(index, { examCategory: e.target.value })} /></label>
+              <label>Approximate fee (₹)<input className={fieldClass} type="number" min={0} max={10000000} required value={course.approxFee ?? ''} onChange={e => changeCourse(index, { approxFee: e.target.value ? Number(e.target.value) : null })} /></label>
+              <label>Duration<input className={fieldClass} required value={course.duration} onChange={e => changeCourse(index, { duration: e.target.value })} /></label>
+              <label>Course mode<ModeSelect value={course.mode} onChange={mode => changeCourse(index, { mode })} /></label>
+              <button type="button" className="self-end justify-self-end text-rose-700 p-2" onClick={() =>
+                change({ courses: profile.courses.filter((_, itemIndex) => itemIndex !== index) })}>Remove course</button>
             </div>
-            <div>
-              <label className="block text-[#2d4a2d] font-medium mb-1">Official Website</label>
-              <input
-                type="url"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
-              />
-            </div>
-          </div>
+          ))}
+          <button type="button" className="text-[#075E54] underline" onClick={() => change({ courses: [...profile.courses,
+            { courseName: '', examCategory: '', approxFee: null, duration: '', mode: profile.mode }] })}>Add course</button>
+        </fieldset>
 
-          <div className="pt-2 flex justify-end">
-            <button
-              type="submit"
-              className="px-6 py-2.5 bg-[#128C7E] hover:bg-[#075E54] text-white font-semibold rounded-xl text-xs shadow-xs transition-colors"
-            >
-              Save Profile Changes
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        <button disabled={saving} className="rounded-xl px-5 py-2.5 bg-[#128C7E] text-white font-semibold disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save profile'}
+        </button>
+      </form>
+    </section>
   );
-};
+}

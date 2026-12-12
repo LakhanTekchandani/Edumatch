@@ -1,57 +1,53 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useApp } from '../../context/AppContext';
-import { Building2, Mail, Phone, Lock, ArrowRight, ShieldAlert } from 'lucide-react';
+import { api, errorMessage, type AuthPurpose } from '../../services/api';
+import { AccountCodeForm } from '../../components/auth/AccountCodeForm';
+import { Building2, Mail, Phone, Lock, ArrowRight } from 'lucide-react';
 
 export const InstituteRegisterPage: React.FC = () => {
-  const { registerInstitute } = useAuth();
-  const { showToast } = useApp();
+  const { signIn } = useAuth();
   const navigate = useNavigate();
 
   const [instituteName, setInstituteName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const [registered, setRegistered] = useState<boolean>(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    registerInstitute({ name: instituteName, email, phone });
-    setRegistered(true);
-    showToast('Registration Initiated', 'Institute account created in unverified state.', 'info');
+  const [purpose, setPurpose] = useState<AuthPurpose | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const sendCode = () => api.register({
+    fullName: instituteName, email, mobileNumber: phone, password, role: 'institute'
+  });
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const result = await sendCode();
+      setPurpose(result.purpose);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
+
+  if (purpose) return <AccountCodeForm email={email} purpose={purpose} onResend={sendCode}
+    onBack={() => setPurpose(null)} onVerified={session => {
+      signIn(session);
+
+      navigate('/institute/verification', { replace: true });
+    }} />;
 
   return (
     <div className="min-h-[85vh] bg-[#fafaf7] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full bg-white border border-[#e3e3df] rounded-3xl p-8 shadow-sm space-y-6">
-        
-        {registered ? (
-          /* PROMPT SPECIFIC REGISTRATION PROMPT STEP */
-          <div className="text-center space-y-5 py-4">
-            <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto text-amber-600">
-              <ShieldAlert className="w-8 h-8" />
-            </div>
 
-            <div className="space-y-2">
-              <h3 className="text-xl font-extrabold text-[#0f1a0f]">Institute Account Created</h3>
-              <p className="text-xs text-amber-800 font-semibold bg-amber-50 p-3 rounded-xl border border-amber-200">
-                "Complete your verification to add your institute to EduMatch."
-              </p>
-            </div>
-
-            <p className="text-xs text-[#737373] leading-relaxed">
-              Your institute is currently in <span className="text-[#0f1a0f] font-bold">Unverified</span> state. Verified status is required before your profile is searchable and before student reviews are enabled.
-            </p>
-
-            <button
-              onClick={() => navigate('/institute/verification')}
-              className="w-full py-3 rounded-xl bg-[#128C7E] hover:bg-[#075E54] text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors"
-            >
-              Proceed to Complete Verification <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
+        {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
           <>
             <div className="text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-[#d4f0e1] border border-[#25D366]/40 flex items-center justify-center mx-auto text-[#128C7E]">
@@ -115,7 +111,7 @@ export const InstituteRegisterPage: React.FC = () => {
                   <Lock className="w-4 h-4 text-[#737373] absolute left-3 top-3" />
                   <input
                     type="password"
-                    required
+                    required minLength={8}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl py-2.5 pl-9 pr-3 text-[#0f1a0f] focus:outline-none focus:ring-2 focus:ring-[#25D366]"
@@ -124,7 +120,7 @@ export const InstituteRegisterPage: React.FC = () => {
               </div>
 
               <button
-                type="submit"
+                type="submit" disabled={busy}
                 className="w-full py-3 rounded-xl bg-[#128C7E] hover:bg-[#075E54] text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 Create Account <ArrowRight className="w-4 h-4" />
@@ -138,7 +134,6 @@ export const InstituteRegisterPage: React.FC = () => {
               </Link>
             </div>
           </>
-        )}
 
       </div>
     </div>

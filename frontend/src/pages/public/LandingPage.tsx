@@ -50,7 +50,7 @@ export const LandingPage: React.FC = () => {
           {/* Trust Badge Pill */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#25D366]/40 text-[#128C7E] text-xs font-semibold shadow-sm backdrop-blur-md animate-in fade-in slide-in-from-top-4">
             <ShieldCheck className="w-4 h-4 text-[#1a7a45]" />
-            <span>100% Verified Student Reviews • Zero Fake Statistics</span>
+            <span>Reviews from students with verified enrolment</span>
           </div>
 
           {/* Hero Heading */}
@@ -195,15 +195,15 @@ export const LandingPage: React.FC = () => {
             <div className="space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#d4f0e1] border border-[#25D366]/40 text-[#1a7a45] text-xs font-semibold">
                 <ShieldCheck className="w-4 h-4 text-[#1a7a45]" />
-                <span>Zero Fake Review Guarantee</span>
+                <span>Student review verification</span>
               </div>
 
               <h2 className="text-3xl sm:text-4xl font-extrabold text-[#0f1a0f] tracking-tight leading-snug">
-                Why EduMatch Reviews Are 100% Trustworthy
+                How EduMatch verifies reviewers
               </h2>
 
               <p className="text-sm text-[#4a554a] leading-relaxed">
-                Generic review sites suffer from fake positive reviews created by institute staff, or malicious negative reviews posted by competitors. EduMatch fixes this permanently with closed-loop student verification.
+                Students confirm their institute enrolment and verify their registered email before posting a review.
               </p>
 
               <div className="space-y-4 pt-2">
@@ -305,8 +305,9 @@ export const LandingPage: React.FC = () => {
               Compare Coaching Institutes Side-by-Side
             </h3>
             <p className="text-sm text-[#737373]">
-              Compare up to 5 institutes across location, batch size, exact course fees, facilities, and verified alumni ratings.
+              Compare up to 5 institutes across location, batch size, approximate course fees, facilities, and verified alumni ratings.
             </p>
+            <p className="text-xs text-[#737373] mt-2">Example comparison with sample listings.</p>
           </div>
 
           <div className="bg-white border border-[#e3e3df] rounded-2xl p-6 shadow-md overflow-x-auto">
@@ -335,7 +336,7 @@ export const LandingPage: React.FC = () => {
                 <div className="py-2 border-t border-[#e3e3df] font-mono text-[#1a7a45] font-bold">₹45,000 / yr</div>
                 <div className="py-2 border-t border-[#e3e3df] text-[#4a554a]">Offline Small Batch</div>
                 <div className="py-2 border-t border-[#e3e3df] text-[#737373] italic">No reviews yet</div>
-                <div className="py-2 border-t border-[#e3e3df] text-[#854d0e] font-semibold">⌛ Pending</div>
+                <div className="py-2 border-t border-[#e3e3df] text-[#854d0e] font-semibold">✓ Verified</div>
               </div>
             </div>
 
@@ -345,7 +346,7 @@ export const LandingPage: React.FC = () => {
                 className="px-6 py-3 rounded-xl bg-[#128C7E] hover:bg-[#075E54] text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
               >
                 <Scale className="w-4 h-4" />
-                Open Full Interactive Comparison Matrix
+                Open institute comparison
               </Link>
             </div>
           </div>
@@ -367,7 +368,7 @@ export const LandingPage: React.FC = () => {
           </h2>
 
           <p className="text-sm sm:text-base text-[#4a554a] max-w-xl mx-auto leading-relaxed">
-            Join thousands of aspirants using EduMatch for transparent coaching institute discovery and verified alumni feedback.
+            Discover coaching institutes, save your shortlist, and read reviews from students with verified enrolment.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">

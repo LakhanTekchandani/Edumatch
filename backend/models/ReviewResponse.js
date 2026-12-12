@@ -11,11 +11,14 @@ const reviewResponse = new mongoose.Schema({
         ref:"Institute",
         required:true
     },
+    officialRole: String,
     responseText:{
         type:String,
         required:true
     },
 
 }, {timestamps:true})
+
+reviewResponse.index({ reviewId: 1 }, { unique: true });
 
 module.exports=mongoose.model("ReviewResponse",reviewResponse)

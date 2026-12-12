@@ -12,8 +12,7 @@ import {
   Building2,
   CheckCircle2,
   Menu,
-  X,
-  ChevronDown
+  X
 } from 'lucide-react';
 
 export const Navbar: React.FC = () => {

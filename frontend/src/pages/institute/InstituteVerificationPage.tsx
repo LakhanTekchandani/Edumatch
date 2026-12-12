@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { VerificationStepper } from '../../components/institute/VerificationStepper';
 import { Institute, VerificationDocument } from '../../types';
 
@@ -8,21 +8,30 @@ export const InstituteVerificationPage: React.FC = () => {
   const { user } = useAuth();
   const [institute, setInstitute] = useState<Institute | null>(null);
   const [doc, setDoc] = useState<VerificationDocument | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!user?.instituteId) return;
     setLoading(true);
-    const inst = await api.getInstituteById(user.instituteId);
-    setInstitute(inst);
-    const vDoc = await api.getVerificationDoc(user.instituteId);
-    setDoc(vDoc);
-    setLoading(false);
-  };
+    setLoadError('');
+    try {
+      const [profile, verification] = await Promise.all([api.getOwnInstitute(), api.getVerificationDoc()]);
+      setInstitute(profile);
+      setDoc(verification);
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.instituteId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  if (loading) return <p className="p-8 text-center" role="status">Loading verification status…</p>;
+  if (!institute || loadError) return <p className="p-8 text-center text-rose-700" role="alert">{loadError}</p>;
 
   return (
     <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">
@@ -35,7 +44,7 @@ export const InstituteVerificationPage: React.FC = () => {
         </div>
 
         <VerificationStepper
-          currentStatus={institute?.verificationStatus || 'unverified'}
+          profile={institute}
           existingDoc={doc}
           onSubmitted={() => loadData()}
         />

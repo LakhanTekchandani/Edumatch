@@ -14,18 +14,18 @@ const instituteSchema = new mongoose.Schema({
     },
     city:{
         type:String,
-        required:true,
+        default:"",
         trim:true
     },
     location:{
         type:String,
-        required:true,
+        default:"",
         trim:true
     },
     mode:{
         type:String,
         enum:["online","offline","both"],
-        required:true
+        default:"offline"
     },
     verificationStatus:{
         type:String,
@@ -33,6 +33,21 @@ const instituteSchema = new mongoose.Schema({
         required:true,
         default:"unverified"
     },
+    state: String,
+    tagline: String,
+    about: String,
+    contactEmail: String,
+    contactPhone: String,
+    website: String,
+    batchYears: [String],
+    courses: [{
+        _id: false,
+        courseName: String,
+        examCategory: String,
+        approxFee: Number,
+        duration: String,
+        mode: { type: String, enum: ['Offline', 'Online', 'Hybrid'] }
+    }],
     examsCourses: {
       type: [String],
       default: []

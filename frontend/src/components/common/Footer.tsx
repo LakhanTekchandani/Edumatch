@@ -118,12 +118,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="pt-6 border-t border-[#e3e3df] flex flex-col sm:flex-row items-center justify-between text-xs text-[#737373] gap-4">
-          <p>© {new Date().getFullYear()} EduMatch Academic Review Platform. Production-Ready Frontend.</p>
-          <div className="flex items-center gap-4">
-            <span className="text-[#737373]">Privacy Policy</span>
-            <span className="text-[#737373]">Terms of Service</span>
-            <span className="text-[#128C7E] font-medium text-[11px]">Supabase-Ready Architecture</span>
-          </div>
+          <p>© {new Date().getFullYear()} EduMatch</p>
         </div>
       </div>
     </footer>

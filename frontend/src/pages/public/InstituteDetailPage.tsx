@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute, Review } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { VerificationBadge } from '../../components/common/Badge';
@@ -29,6 +29,8 @@ export const InstituteDetailPage: React.FC = () => {
   const { toggleShortlist, toggleCompare, isInShortlist, isInCompare, showToast } = useApp();
 
   const [institute, setInstitute] = useState<Institute | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [pendingVote, setPendingVote] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -36,33 +38,40 @@ export const InstituteDetailPage: React.FC = () => {
   const [eligibilityModalOpen, setEligibilityModalOpen] = useState<boolean>(false);
   const [reportingReviewId, setReportingReviewId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (id) fetchDetails();
-  }, [id]);
-
-  const fetchDetails = async () => {
+  const fetchDetails = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    const inst = await api.getInstituteById(id);
-    setInstitute(inst);
-    if (inst) {
-      const revs = await api.getReviewsForInstitute(id);
-      setReviews(revs);
+    setLoadError('');
+    try {
+      const inst = await api.getInstituteById(id);
+      setInstitute(inst);
+      setReviews(inst ? await api.getReviewsForInstitute(id) : []);
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  };
+  }, [id]);
+
+  useEffect(() => {
+    void fetchDetails();
+  }, [fetchDetails]);
 
   const handleHelpfulVote = async (reviewId: string) => {
-    const res = await api.voteHelpful(reviewId);
-    if (res.success) {
-      setReviews((prev) =>
-        prev.map((r) =>
-          r.id === reviewId ? { ...r, helpfulCount: res.newCount, hasVotedHelpful: !r.hasVotedHelpful } : r
-        )
-      );
-      showToast('Vote Registered', 'Thanks for helping other students!', 'info');
+    if (pendingVote) return;
+    setPendingVote(reviewId);
+    try {
+      const result = await api.voteHelpful(reviewId, !reviews.find(review => review.id === reviewId)?.hasVotedHelpful);
+      setReviews(previous => previous.map(review => review.id === reviewId
+        ? { ...review, helpfulCount: result.newCount, hasVotedHelpful: result.helpful } : review));
+    } catch (error) {
+      showToast('Could not update helpful vote', errorMessage(error), 'error');
+    } finally {
+      setPendingVote(null);
     }
   };
+
+  if (loadError) return <p className="p-8 text-center text-rose-700" role="alert">{loadError}</p>;
 
   if (loading) {
     return (
@@ -248,13 +257,14 @@ export const InstituteDetailPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#e3e3df]">
-                    {institute.courses.map((c, i) => (
+                    {institute.courses.length === 0 && <p className="text-sm text-[#737373]">Course details have not been provided.</p>}
+                {institute.courses.map((c, i) => (
                       <tr key={i} className="hover:bg-[#f3f3ef]/50">
                         <td className="py-3 px-3 font-semibold text-[#0f1a0f]">{c.courseName}</td>
                         <td className="py-3 px-3 text-[#128C7E] font-medium">{c.examCategory}</td>
                         <td className="py-3 px-3 text-[#4a554a]">{c.duration}</td>
                         <td className="py-3 px-3 font-mono font-bold text-[#1a7a45]">
-                          ₹{c.approxFee.toLocaleString()} / yr
+                          {c.approxFee == null ? 'Fee not provided' : `₹${c.approxFee.toLocaleString('en-IN')}`}
                         </td>
                       </tr>
                     ))}
@@ -405,12 +415,12 @@ export const InstituteDetailPage: React.FC = () => {
                       <div key={key} className="space-y-1">
                         <div className="flex justify-between font-medium text-[#2d4a2d]">
                           <span>{labels[key] || key}</span>
-                          <span className="font-bold text-[#128C7E] font-mono">{val} / 5</span>
+                          <span className="font-bold text-[#128C7E] font-mono">{val == null ? 'Unavailable' : `${val.toFixed(1)} / 5`}</span>
                         </div>
                         <div className="w-full bg-[#f3f3ef] h-2 rounded-full overflow-hidden border border-[#e3e3df]">
                           <div
                             className="bg-[#25D366] h-full rounded-full"
-                            style={{ width: `${(val / 5) * 100}%` }}
+                            style={{ width: `${((val ?? 0) / 5) * 100}%` }}
                           />
                         </div>
                       </div>
@@ -467,6 +477,16 @@ export const InstituteDetailPage: React.FC = () => {
         </div>
 
       </div>
+
+      {(institute.photos?.length ?? 0) > 1 && (
+        <section className="max-w-7xl mx-auto mt-6 bg-white border border-[#e3e3df] rounded-2xl p-6">
+          <h2 className="font-bold mb-4">Institute photos</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {institute.photos?.slice(1).map((photo, index) => <img key={photo} src={photo} loading="lazy"
+              alt={`${institute.name} photo ${index + 2}`} className="w-full h-40 object-cover rounded-xl" />)}
+          </div>
+        </section>
+      )}
 
       {/* REVIEW ELIGIBILITY MODAL */}
       {eligibilityModalOpen && (

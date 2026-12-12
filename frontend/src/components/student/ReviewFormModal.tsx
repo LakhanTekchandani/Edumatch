@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute, StudentAssociation, DimensionRatings } from '../../types';
 import { StarRating } from '../common/StarRating';
 import { X, ShieldCheck, Loader2 } from 'lucide-react';
@@ -9,6 +9,7 @@ import { X, ShieldCheck, Loader2 } from 'lucide-react';
 interface ReviewFormModalProps {
   institute: Institute;
   association: StudentAssociation;
+  reviewGrant: string;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -17,6 +18,7 @@ interface ReviewFormModalProps {
 export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
   institute,
   association,
+  reviewGrant,
   isOpen,
   onClose,
   onSuccess
@@ -24,14 +26,14 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
   const { user } = useAuth();
   const { showToast } = useApp();
 
-  const [overallRating, setOverallRating] = useState<number>(4);
+  const [overallRating, setOverallRating] = useState<number>(0);
   const [dimensions, setDimensions] = useState<DimensionRatings>({
-    facultyQuality: 4,
-    studyMaterial: 4,
-    doubtSupport: 4,
-    feeTransparency: 4,
-    batchManagement: 4,
-    valueForMoney: 4
+    facultyQuality: 0,
+    studyMaterial: 0,
+    doubtSupport: 0,
+    feeTransparency: 0,
+    batchManagement: 0,
+    valueForMoney: 0
   });
   const [writtenReview, setWrittenReview] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -47,6 +49,11 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
     e.preventDefault();
     if (!user) return;
 
+    if (!overallRating || Object.values(dimensions).some(value => !value)) {
+      setErrorMsg('Choose an overall rating and a rating for all six categories.');
+      return;
+    }
+
     if (writtenReview.trim().length < 30) {
       setErrorMsg('Please write at least 30 characters detailing your genuine experience.');
       return;
@@ -56,24 +63,14 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
     setErrorMsg('');
 
     try {
-      await api.submitReview({
-        instituteId: institute.id,
-        studentId: user.email,
-        studentName: user.name,
-        studentBatchYear: association.batchYear,
-        courseName: association.courseName,
-        examCategory: 'Exam Prep',
-        overallRating,
-        dimensions,
-        writtenReview
-      });
+      await api.submitReview(institute.id, { reviewGrant, overallRating, dimensions, writtenReview });
 
       setSubmitting(false);
       showToast('Review Published!', 'Your verified student review has been published.', 'success');
       onSuccess();
     } catch (err) {
       setSubmitting(false);
-      setErrorMsg('Failed to submit review. Please try again.');
+      setErrorMsg(errorMessage(err));
     }
   };
 
@@ -135,7 +132,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
                 <div key={dim.key} className="bg-[#f3f3ef] p-3 rounded-xl border border-[#e3e3df] space-y-1">
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-medium text-[#2d4a2d]">{dim.label}</span>
-                    <span className="font-bold text-amber-600 font-mono">{dimensions[dim.key]} / 5</span>
+                    <span className="font-bold text-amber-600 font-mono">{dimensions[dim.key] ? `${dimensions[dim.key]} / 5` : 'Choose rating'}</span>
                   </div>
                   <p className="text-[10px] text-[#737373]">{dim.description}</p>
                   <div className="pt-1">

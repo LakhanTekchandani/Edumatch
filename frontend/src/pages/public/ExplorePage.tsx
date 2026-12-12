@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute } from '../../types';
 import { useApp } from '../../context/AppContext';
 import { VerificationBadge } from '../../components/common/Badge';
@@ -8,7 +8,6 @@ import { StarRating } from '../../components/common/StarRating';
 import { CardSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import {
-  Search,
   Filter,
   MapPin,
   BookOpen,
@@ -23,7 +22,7 @@ import {
 
 export const ExplorePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { shortlist, compareList, toggleShortlist, toggleCompare, clearCompare, isInShortlist, isInCompare } = useApp();
+  const { compareList, toggleShortlist, toggleCompare, clearCompare, isInShortlist, isInCompare } = useApp();
 
   const [institutes, setInstitutes] = useState<Institute[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -34,28 +33,29 @@ export const ExplorePage: React.FC = () => {
   const [selectedCity, setSelectedCity] = useState<string>(searchParams.get('city') || '');
   const [selectedExam, setSelectedExam] = useState<string>(searchParams.get('examCategory') || '');
   const [selectedMode, setSelectedMode] = useState<string>(searchParams.get('mode') || '');
-  const [maxFee, setMaxFee] = useState<number>(Number(searchParams.get('maxFee')) || 250000);
+  const [maxFee, setMaxFee] = useState(searchParams.get('maxFee') || '');
+  const [minFee, setMinFee] = useState(searchParams.get('minFee') || '');
+  const [batchYear, setBatchYear] = useState(searchParams.get('batchYear') || '');
+  const [minRating, setMinRating] = useState(searchParams.get('minRating') || '');
+  const [loadError, setLoadError] = useState('');
   const [sortBy, setSortBy] = useState<'rating' | 'reviews' | 'fee_asc' | 'fee_desc'>('rating');
 
   const [filterDrawerOpen, setFilterDrawerOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    fetchInstitutes();
-  }, [searchParams, sortBy]);
-
-  const fetchInstitutes = async () => {
+    let current = true;
     setLoading(true);
-    const data = await api.getInstitutes({
-      search: searchParams.get('search') || undefined,
-      city: searchParams.get('city') || undefined,
-      examCategory: searchParams.get('examCategory') || undefined,
-      maxFee: searchParams.get('maxFee') ? Number(searchParams.get('maxFee')) : undefined,
-      mode: searchParams.get('mode') || undefined,
-      sortBy
+    setLoadError('');
+    const params = Object.fromEntries(searchParams.entries());
+    api.getInstitutes({ ...params, sortBy }).then(data => {
+      if (current) setInstitutes(data);
+    }).catch(error => {
+      if (current) setLoadError(errorMessage(error));
+    }).finally(() => {
+      if (current) setLoading(false);
     });
-    setInstitutes(data);
-    setLoading(false);
-  };
+    return () => { current = false; };
+  }, [searchParams, sortBy]);
 
   const applyFilters = () => {
     const params = new URLSearchParams();
@@ -63,7 +63,10 @@ export const ExplorePage: React.FC = () => {
     if (selectedCity) params.set('city', selectedCity);
     if (selectedExam) params.set('examCategory', selectedExam);
     if (selectedMode) params.set('mode', selectedMode);
-    if (maxFee < 250000) params.set('maxFee', maxFee.toString());
+    if (minFee) params.set('minFee', minFee);
+    if (batchYear) params.set('batchYear', batchYear.trim());
+    if (minRating) params.set('minRating', minRating);
+    if (maxFee) params.set('maxFee', maxFee);
     setSearchParams(params);
     setFilterDrawerOpen(false);
   };
@@ -73,7 +76,10 @@ export const ExplorePage: React.FC = () => {
     setSelectedCity('');
     setSelectedExam('');
     setSelectedMode('');
-    setMaxFee(250000);
+    setMaxFee('');
+    setMinFee('');
+    setBatchYear('');
+    setMinRating('');
     setSearchParams(new URLSearchParams());
     setFilterDrawerOpen(false);
   };
@@ -144,33 +150,13 @@ export const ExplorePage: React.FC = () => {
             {/* City */}
             <div className="space-y-1.5 text-xs">
               <label className="font-semibold text-[#2d4a2d]">City / Location</label>
-              <select
-                value={selectedCity}
-                onChange={(e) => setSelectedCity(e.target.value)}
-                className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] text-xs"
-              >
-                <option value="">All Cities</option>
-                <option value="Kota">Kota</option>
-                <option value="New Delhi">New Delhi</option>
-                <option value="Hyderabad">Hyderabad</option>
-                <option value="Pune">Pune</option>
-              </select>
+              <input value={selectedCity} onChange={e => setSelectedCity(e.target.value)} placeholder="Any city" className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs" />
             </div>
 
             {/* Exam */}
             <div className="space-y-1.5 text-xs">
               <label className="font-semibold text-[#2d4a2d]">Target Exam / Stream</label>
-              <select
-                value={selectedExam}
-                onChange={(e) => setSelectedExam(e.target.value)}
-                className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-[#0f1a0f] text-xs"
-              >
-                <option value="">All Exams</option>
-                <option value="JEE">JEE Entrance</option>
-                <option value="NEET">NEET Medical</option>
-                <option value="UPSC">UPSC Civil Services</option>
-                <option value="Class 11-12 Board">Boards & Foundation</option>
-              </select>
+              <input value={selectedExam} onChange={e => setSelectedExam(e.target.value)} placeholder="Any exam or category" className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs" />
             </div>
 
             {/* Mode */}
@@ -188,22 +174,22 @@ export const ExplorePage: React.FC = () => {
               </select>
             </div>
 
-            {/* Max Fee Slider */}
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between font-semibold text-[#2d4a2d]">
-                <span>Max Approx Fee</span>
-                <span className="text-[#1a7a45] font-mono">₹{maxFee.toLocaleString()}</span>
-              </div>
-              <input
-                type="range"
-                min="20000"
-                max="250000"
-                step="5000"
-                value={maxFee}
-                onChange={(e) => setMaxFee(Number(e.target.value))}
-                className="w-full accent-[#25D366] bg-[#e3e3df] rounded-lg h-2"
-              />
-            </div>
+            <label className="block text-xs space-y-1">Batch year
+              <input value={batchYear} onChange={e => setBatchYear(e.target.value)} placeholder="2025-2026" className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs" />
+            </label>
+            <label className="block text-xs space-y-1">Minimum rating
+              <select value={minRating} onChange={e => setMinRating(e.target.value)} className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs">
+                <option value="">Any rating</option>
+                <option value="3">3 stars</option><option value="4">4 stars</option><option value="4.5">4.5 stars</option>
+              </select>
+            </label>
+            <label className="block text-xs space-y-1">Minimum fee (₹)
+              <input type="number" min="0" value={minFee} onChange={e => setMinFee(e.target.value)} className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs" />
+            </label>
+            <label className="block text-xs space-y-1">Maximum fee (₹)
+              <input type="number" min="0" value={maxFee} onChange={e => setMaxFee(e.target.value)}
+                className="w-full bg-[#f3f3ef] border border-[#e3e3df] rounded-xl p-2.5 text-xs" />
+            </label>
 
             <button
               onClick={applyFilters}
@@ -242,7 +228,7 @@ export const ExplorePage: React.FC = () => {
               </button>
             </div>
 
-            {loading ? (
+            {loadError ? <p role="alert" className="text-rose-700">{loadError}</p> : loading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <CardSkeleton />
                 <CardSkeleton />
@@ -338,7 +324,7 @@ export const ExplorePage: React.FC = () => {
                             <BookOpen className="w-3.5 h-3.5 text-[#128C7E]" /> Featured Course:
                           </span>
                           <span className="font-semibold text-[#0f1a0f] truncate max-w-[150px]">
-                            {inst.courses[0]?.courseName || 'General Prep'}
+                            {inst.courses[0]?.courseName || 'Not provided'}
                           </span>
                         </div>
 
@@ -347,7 +333,7 @@ export const ExplorePage: React.FC = () => {
                             <IndianRupee className="w-3.5 h-3.5 text-[#1a7a45]" /> Approx Fee:
                           </span>
                           <span className="font-mono font-bold text-[#1a7a45]">
-                            ₹{inst.courses[0]?.approxFee.toLocaleString()} / yr
+                            {inst.courses[0]?.approxFee == null ? 'Not provided' : `₹${inst.courses[0].approxFee.toLocaleString('en-IN')}`}
                           </span>
                         </div>
                       </div>

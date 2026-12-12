@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute } from '../../types';
 import { StarRating } from '../../components/common/StarRating';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -12,16 +12,20 @@ export const ShortlistPage: React.FC = () => {
   const [savedInstitutes, setSavedInstitutes] = useState<Institute[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const [error, setError] = useState('');
   useEffect(() => {
-    loadSaved();
-  }, [shortlist]);
-
-  const loadSaved = async () => {
+    let current = true;
     setLoading(true);
-    const all = await api.getInstitutes();
-    setSavedInstitutes(all.filter((i) => shortlist.includes(i.id)));
-    setLoading(false);
-  };
+    setError('');
+    Promise.all(shortlist.map(id => api.getInstituteById(id))).then(list => {
+      if (current) setSavedInstitutes(list.filter((item): item is Institute => !!item));
+    }).catch(err => {
+      if (current) setError(errorMessage(err));
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [shortlist]);
 
   return (
     <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">
@@ -43,7 +47,7 @@ export const ShortlistPage: React.FC = () => {
           )}
         </div>
 
-        {savedInstitutes.length === 0 ? (
+        {error ? <p role="alert" className="text-rose-700">{error}</p> : loading ? <p role="status">Loading shortlist…</p> : savedInstitutes.length === 0 ? (
           <EmptyState
             icon={Bookmark}
             title="No institutes shortlisted yet."

@@ -5,18 +5,23 @@ const instituteVerificationSchema = new mongoose.Schema(
         instituteId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Institute",
-            required: true
+            required: true,
+            unique: true
         },
 
         documentType: {
             type: String,
-            required: true
         },
 
         documentUrl: {
             type: String,
-            required: true
         },
+        repName: String,
+        repDesignation: String,
+        officialWebsite: String,
+        submittedAt: Date,
+        reviewedAt: Date,
+        proofs: [{ _id: false, name: String, publicId: String }],
 
         status: {
             type: String,

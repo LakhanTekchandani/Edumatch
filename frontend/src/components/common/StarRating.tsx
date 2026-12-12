@@ -20,11 +20,11 @@ export const StarRating: React.FC<StarRatingProps> = ({
 }) => {
   // CRITICAL REQUIREMENT:
   // If an institute has no reviews: DO NOT display a fake 0 rating. Instead display "No reviews yet".
-  if (rating === null || rating === 0 || (reviewCount !== undefined && reviewCount === 0)) {
+  if (!interactive && (rating === null || rating === 0 || reviewCount === 0)) {
     return (
       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#f3f3ef] border border-[#e3e3df] text-[#737373] text-xs font-medium">
         <Star className="w-3.5 h-3.5 text-[#737373] opacity-60" />
-        <span>No reviews yet</span>
+        <span>{reviewCount ? 'Rating unavailable' : 'No reviews yet'}</span>
       </div>
     );
   }
@@ -35,20 +35,23 @@ export const StarRating: React.FC<StarRatingProps> = ({
     lg: 'w-5 h-5'
   };
 
-  const rounded = Math.round(rating * 10) / 10;
+  const score = rating ?? 0;
+  const rounded = Math.round(score * 10) / 10;
 
   return (
     <div className="inline-flex items-center gap-1.5">
       <div className="flex items-center gap-0.5">
         {[1, 2, 3, 4, 5].map((starIndex) => {
-          const isFilled = starIndex <= Math.floor(rating);
-          const isHalf = !isFilled && starIndex <= Math.ceil(rating) && rating % 1 >= 0.3;
+          const isFilled = starIndex <= Math.floor(score);
+          const isHalf = !isFilled && starIndex <= Math.ceil(score) && score % 1 >= 0.3;
 
           return (
             <button
               key={starIndex}
               type="button"
               disabled={!interactive}
+              aria-label={interactive ? `Rate ${starIndex} out of 5` : undefined}
+              aria-pressed={interactive ? score === starIndex : undefined}
               onClick={() => interactive && onChange && onChange(starIndex)}
               className={`${interactive ? 'cursor-pointer hover:scale-110 transition-transform' : 'cursor-default'}`}
             >
@@ -66,7 +69,7 @@ export const StarRating: React.FC<StarRatingProps> = ({
         })}
       </div>
 
-      {showText && (
+      {showText && score > 0 && (
         <div className="flex items-baseline gap-1 text-[#0f1a0f] font-semibold text-xs">
           <span className="text-amber-600 font-bold">{rounded.toFixed(1)}</span>
           {reviewCount !== undefined && (

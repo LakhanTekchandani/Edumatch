@@ -15,7 +15,7 @@ export interface User {
 export interface CourseFeeInfo {
   courseName: string; // e.g. "JEE Advanced 1-Year Classroom"
   examCategory: string; // "JEE", "NEET", "CUET", "UPSC", "Class 11-12 Board"
-  approxFee: number; // e.g. 125000
+  approxFee: number | null; // e.g. 125000
   duration: string; // e.g. "12 Months"
   mode: 'Offline' | 'Online' | 'Hybrid';
 }
@@ -29,6 +29,8 @@ export interface DimensionRatings {
   valueForMoney: number; // 1 to 5
 }
 
+export type ReviewMetrics = { [Key in keyof DimensionRatings]: number | null };
+
 export interface Review {
   id: string;
   instituteId: string;
@@ -38,8 +40,8 @@ export interface Review {
   studentBatchYear: string; // e.g. "2023-2024"
   courseName: string;
   examCategory: string;
-  overallRating: number;
-  dimensions: DimensionRatings;
+  overallRating: number | null;
+  dimensions: ReviewMetrics;
   writtenReview: string;
   createdAt: string; // ISO string
   helpfulCount: number;
@@ -58,6 +60,7 @@ export interface Institute {
   tagline: string;
   logoUrl?: string;
   coverImageUrl?: string;
+  photos?: string[];
   location: {
     city: string;
     state: string;
@@ -66,6 +69,7 @@ export interface Institute {
   courses: CourseFeeInfo[];
   facilities: string[];
   mode: 'Offline' | 'Online' | 'Hybrid';
+  batchYears?: string[];
   batchInfo: string; // e.g. "New batches starting 1st & 15th every month. Max 45 students per batch."
   contact: {
     phone: string;
@@ -77,7 +81,7 @@ export interface Institute {
   verificationSubmittedAt?: string;
   reviewCount: number; // Explicit count
   overallRating: number | null; // Null if reviewCount === 0!
-  dimensionAverages: DimensionRatings | null;
+  dimensionAverages: ReviewMetrics | null;
 }
 
 export interface StudentAssociation {

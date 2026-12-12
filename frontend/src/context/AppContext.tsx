@@ -1,4 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { useAuth } from './AuthContext';
+import { api, errorMessage, getToken } from '../services/api';
 
 export interface ToastMessage {
   id: string;
@@ -21,85 +23,87 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
-
-const STORAGE_SHORTLIST = 'edumatch_shortlist';
-const STORAGE_COMPARE = 'edumatch_compare';
+const emptyIds: string[] = [];
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [shortlist, setShortlist] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_SHORTLIST);
-      return saved ? JSON.parse(saved) : ['inst-1'];
-    } catch {
-      return ['inst-1'];
-    }
-  });
-
-  const [compareList, setCompareList] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_COMPARE);
-      return saved ? JSON.parse(saved) : ['inst-1', 'inst-2'];
-    } catch {
-      return ['inst-1', 'inst-2'];
-    }
-  });
-
+  const { user } = useAuth();
+  const [saved, setSaved] = useState<{ userId?: string; ids: string[] }>({ ids: [] });
+  const [comparison, setComparison] = useState<{ userId?: string; ids: string[] }>({ ids: [] });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const pending = useRef(new Set<string>());
+  const userId = user?.role === 'student' ? user.id : undefined;
+  const shortlist = userId && saved.userId === userId ? saved.ids : emptyIds;
+  const compareList = userId && comparison.userId === userId ? comparison.ids : emptyIds;
+
+  const removeToast = useCallback((id: string) => {
+    setToasts(previous => previous.filter(toast => toast.id !== id));
+  }, []);
+
+  const showToast = useCallback((title: string, message?: string, type: ToastMessage['type'] = 'info') => {
+    const id = crypto.randomUUID();
+    setToasts(previous => [...previous, { id, title, message, type }]);
+    window.setTimeout(() => removeToast(id), 4500);
+  }, [removeToast]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_SHORTLIST, JSON.stringify(shortlist));
-  }, [shortlist]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_COMPARE, JSON.stringify(compareList));
-  }, [compareList]);
-
-  const showToast = (title: string, message?: string, type: 'success' | 'error' | 'info' = 'info') => {
-    const id = 'toast-' + Date.now();
-    setToasts((prev) => [...prev, { id, title, message, type }]);
-    setTimeout(() => {
-      removeToast(id);
-    }, 4500);
-  };
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  const toggleShortlist = (instituteId: string) => {
-    setShortlist((prev) => {
-      if (prev.includes(instituteId)) {
-        showToast('Removed from Shortlist', 'Institute removed from your saved list.', 'info');
-        return prev.filter((id) => id !== instituteId);
-      } else {
-        showToast('Added to Shortlist', 'Institute saved to your student dashboard shortlist.', 'success');
-        return [...prev, instituteId];
-      }
+    if (!userId) return;
+    let current = true;
+    api.getShortlist().then(ids => {
+      if (current) setSaved({ userId, ids });
+    }).catch(error => {
+      if (current) showToast('Could not load shortlist', errorMessage(error), 'error');
     });
+    return () => { current = false; };
+  }, [userId, showToast]);
+
+  const toggleShortlist = async (instituteId: string) => {
+    if (!userId) return;
+    const token = getToken();
+    const key = `${token}:${instituteId}`;
+    if (pending.current.has(key)) return;
+    pending.current.add(key);
+    const add = !shortlist.includes(instituteId);
+    try {
+      if (saved.userId !== userId) {
+        const ids = await api.getShortlist();
+        if (token === getToken()) setSaved({ userId, ids });
+        showToast('Shortlist loaded', 'Select the institute again to save or remove it.', 'info');
+        return;
+      }
+      await api.setShortlisted(instituteId, add);
+      if (token !== getToken()) return;
+      setSaved(previous => previous.userId === userId
+        ? { userId, ids: add ? [...new Set([...previous.ids, instituteId])] : previous.ids.filter(id => id !== instituteId) }
+        : previous);
+      if (!add) setComparison(previous => previous.userId === userId
+        ? { userId, ids: previous.ids.filter(id => id !== instituteId) } : previous);
+      showToast(add ? 'Added to shortlist' : 'Removed from shortlist', undefined, 'success');
+    } catch (error) {
+      showToast('Could not update shortlist', errorMessage(error), 'error');
+    } finally {
+      pending.current.delete(key);
+    }
   };
 
   const isInShortlist = (instituteId: string) => shortlist.includes(instituteId);
 
   const toggleCompare = (instituteId: string) => {
-    setCompareList((prev) => {
-      if (prev.includes(instituteId)) {
-        showToast('Removed from Comparison', 'Institute removed from comparison matrix.', 'info');
-        return prev.filter((id) => id !== instituteId);
-      } else {
-        if (prev.length >= 5) {
-          showToast('Comparison Limit Reached', 'You can select up to 5 institutes for comparison. Deselect one to add another.', 'error');
-          return prev;
-        }
-        showToast('Added to Comparison', 'Institute added to comparison matrix.', 'success');
-        return [...prev, instituteId];
-      }
-    });
+    if (!userId) return;
+    if (compareList.includes(instituteId)) {
+      setComparison({ userId, ids: compareList.filter(id => id !== instituteId) });
+    } else if (!shortlist.includes(instituteId)) {
+      showToast('Shortlist the institute first', 'You can compare institutes from your shortlist.', 'info');
+    } else if (compareList.length >= 5) {
+      showToast('Comparison limit reached', 'Select up to 5 institutes.', 'error');
+    } else {
+      setComparison({ userId, ids: [...compareList, instituteId] });
+    }
   };
 
   const isInCompare = (instituteId: string) => compareList.includes(instituteId);
 
   const clearCompare = () => {
-    setCompareList([]);
+    setComparison({ userId, ids: [] });
     showToast('Comparison Cleared', 'All institutes removed from comparison.', 'info');
   };
 

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { StudentAssociation } from '../../types';
 import { AddAssociationModal } from '../../components/institute/AddAssociationModal';
 import { Users, UserPlus, Search, ShieldCheck } from 'lucide-react';
@@ -13,29 +14,41 @@ export const AssociationManagerPage: React.FC = () => {
   const [associations, setAssociations] = useState<StudentAssociation[]>([]);
   const [search, setSearch] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
+  const [editing, setEditing] = useState<StudentAssociation | undefined>();
+  const [loadError, setLoadError] = useState('');
   const [addModalOpen, setAddModalOpen] = useState<boolean>(false);
 
-  useEffect(() => {
-    loadAssocs();
-  }, [user]);
-
-  const loadAssocs = async () => {
+  const loadAssocs = useCallback(async () => {
     if (!user?.instituteId) return;
     setLoading(true);
-    const data = await api.getStudentAssociations(user.instituteId);
-    setAssociations(data);
-    setLoading(false);
-  };
+    setLoadError('');
+    try {
+      setAssociations(await api.getStudentAssociations());
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.instituteId]);
 
-  const handleToggle = async (id: string) => {
-    const updated = await api.toggleAssociationStatus(id);
-    if (updated) {
-      setAssociations((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, status: updated.status } : a))
-      );
-      showToast('Status Updated', `Enrolment state toggled to ${updated.status}.`, 'info');
+  useEffect(() => {
+    void loadAssocs();
+  }, [loadAssocs]);
+
+  const handleToggle = async (record: StudentAssociation) => {
+    try {
+      const updated = await api.updateAssociation(record.id, { status: record.status === 'active' ? 'inactive' : 'active' });
+      setAssociations(previous => previous.map(item => item.id === updated.id ? updated : item));
+      showToast('Status updated', `Student association is ${updated.status}.`, 'success');
+    } catch (error) {
+      showToast('Could not change status', errorMessage(error), 'error');
     }
   };
+
+  if (loading) return <p className="p-8 text-center" role="status">Loading student records…</p>;
+  if (loadError) return <div role="alert" className="p-8 text-center text-rose-700">
+    <p>{loadError}</p><Link className="underline" to="/institute/verification">View verification status</Link>
+  </div>;
 
   const filtered = associations.filter(
     (a) =>
@@ -60,7 +73,7 @@ export const AssociationManagerPage: React.FC = () => {
           </div>
 
           <button
-            onClick={() => setAddModalOpen(true)}
+            onClick={() => { setEditing(undefined); setAddModalOpen(true); }}
             className="px-4 py-2.5 bg-[#128C7E] hover:bg-[#075E54] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
           >
             <UserPlus className="w-4 h-4" /> Add Student Record
@@ -118,11 +131,13 @@ export const AssociationManagerPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right">
+                      <button type="button" className="mr-3 text-[#075E54] underline"
+                        onClick={() => { setEditing(item); setAddModalOpen(true); }}>Edit</button>
                       <button
-                        onClick={() => handleToggle(item.id)}
+                        onClick={() => handleToggle(item)}
                         className="px-3 py-1 bg-[#f3f3ef] hover:bg-[#ebebeb] border border-[#e3e3df] text-[#0f1a0f] rounded-lg text-[11px] font-medium transition-colors"
                       >
-                        Toggle Status
+                        {item.status === 'active' ? 'Deactivate' : 'Activate'}
                       </button>
                     </td>
                   </tr>
@@ -136,6 +151,7 @@ export const AssociationManagerPage: React.FC = () => {
 
       {addModalOpen && (
         <AddAssociationModal
+          association={editing}
           isOpen={addModalOpen}
           onClose={() => setAddModalOpen(false)}
           onSuccess={() => loadAssocs()}

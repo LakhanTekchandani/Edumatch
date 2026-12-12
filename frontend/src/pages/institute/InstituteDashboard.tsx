@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { api } from '../../services/api';
-import { Institute, VerificationDocument } from '../../types';
+import { api, errorMessage } from '../../services/api';
+import { Institute } from '../../types';
 import { VerificationBadge } from '../../components/common/Badge';
 import {
   Building2,
@@ -18,27 +18,32 @@ import {
 export const InstituteDashboard: React.FC = () => {
   const { user } = useAuth();
   const [institute, setInstitute] = useState<Institute | null>(null);
-  const [doc, setDoc] = useState<VerificationDocument | null>(null);
   const [assocCount, setAssocCount] = useState<number>(0);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    loadInstData();
-  }, [user]);
-
-  const loadInstData = async () => {
+  const loadInstData = useCallback(async () => {
     if (!user?.instituteId) return;
     setLoading(true);
-    const inst = await api.getInstituteById(user.instituteId || 'inst-1');
-    setInstitute(inst);
+    try {
+      const inst = await api.getOwnInstitute();
+      setInstitute(inst);
+      if (inst.verificationStatus === 'verified') {
+        setAssocCount((await api.getStudentAssociations()).length);
+      }
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.instituteId]);
 
-    const vDoc = await api.getVerificationDoc(user.instituteId || 'inst-1');
-    setDoc(vDoc);
+  useEffect(() => {
+    void loadInstData();
+  }, [loadInstData]);
 
-    const assocs = await api.getStudentAssociations(user.instituteId || 'inst-1');
-    setAssocCount(assocs.length);
-    setLoading(false);
-  };
+  if (loading) return <p className="p-8 text-center" role="status">Loading institute dashboard…</p>;
+  if (loadError) return <p className="p-8 text-center text-rose-700" role="alert">{loadError}</p>;
 
   const status = institute?.verificationStatus || 'unverified';
 
@@ -56,7 +61,7 @@ export const InstituteDashboard: React.FC = () => {
               <VerificationBadge status={status} size="md" />
             </div>
             <p className="text-xs text-[#737373] mt-1">
-              Representative Management Portal • ID: <span className="font-mono text-[#128C7E] font-medium">{user?.instituteId || 'inst-1'}</span>
+              Representative Management Portal • ID: <span className="font-mono text-[#128C7E] font-medium">{user?.instituteId}</span>
             </p>
           </div>
 
@@ -91,7 +96,7 @@ export const InstituteDashboard: React.FC = () => {
               </h3>
               <p className="text-xs text-[#4a554a] leading-relaxed max-w-xl">
                 {status === 'verified' && 'Your coaching institute is fully verified. Verified alumni badge is active on your public profile.'}
-                {status === 'pending' && 'Your verification documents are currently under review by moderation. Approval takes 24-48 hours.'}
+                {status === 'pending' && 'Your verification documents are currently under review by moderation.'}
                 {status === 'unverified' && 'Complete your verification to add your institute to EduMatch search discovery & enable reviews.'}
                 {status === 'rejected' && 'Verification failed. Please check document feedback and submit fresh documents.'}
               </p>

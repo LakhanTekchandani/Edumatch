@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute } from '../../types';
 import { StarRating } from '../../components/common/StarRating';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -10,18 +10,22 @@ import { Scale, Trash2, Plus } from 'lucide-react';
 export const ComparePage: React.FC = () => {
   const { compareList, toggleCompare, clearCompare } = useApp();
   const [comparedInstitutes, setComparedInstitutes] = useState<Institute[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    loadCompare();
-  }, [compareList]);
-
-  const loadCompare = async () => {
+    let active = true;
     setLoading(true);
-    const all = await api.getInstitutes();
-    setComparedInstitutes(all.filter((i) => compareList.includes(i.id)));
-    setLoading(false);
-  };
+    setLoadError('');
+    Promise.all(compareList.map(id => api.getInstituteById(id))).then(list => {
+      if (active) setComparedInstitutes(list.filter((item): item is Institute => !!item));
+    }).catch(error => {
+      if (active) setLoadError(errorMessage(error));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [compareList]);
 
   return (
     <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">
@@ -47,7 +51,7 @@ export const ComparePage: React.FC = () => {
                 Clear All
               </button>
               <Link
-                to="/explore"
+                to="/student/shortlist"
                 className="px-4 py-2 bg-[#128C7E] hover:bg-[#075E54] text-white rounded-xl text-xs font-semibold flex items-center gap-1 shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4" /> Select More Institutes
@@ -56,13 +60,13 @@ export const ComparePage: React.FC = () => {
           )}
         </div>
 
-        {comparedInstitutes.length === 0 ? (
+        {loadError ? <p role="alert" className="text-rose-700">{loadError}</p> : loading ? <p role="status">Loading comparison…</p> : comparedInstitutes.length < 2 ? (
           <EmptyState
             icon={Scale}
-            title="No institutes added to comparison."
-            description="Filter institutes on the Explore page, click 'Compare up to 5', and select up to 5 institutes to evaluate side-by-side."
-            actionLabel="Explore Institutes to Compare"
-            onAction={() => window.location.href = '/explore'}
+            title="Select at least two institutes."
+            description="Select two to five saved institutes from your shortlist."
+            actionLabel="Open shortlist"
+            onAction={() => window.location.href = '/student/shortlist'}
           />
         ) : (
           <div className="bg-white border border-[#e3e3df] rounded-3xl p-6 shadow-sm overflow-x-auto">
@@ -115,7 +119,9 @@ export const ComparePage: React.FC = () => {
                   <td className="py-3 px-4 font-semibold text-[#2d4a2d] bg-[#f3f3ef]/40">Approximate Fee</td>
                   {comparedInstitutes.map((inst) => (
                     <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df] font-mono font-bold text-[#1a7a45]">
-                      ₹{inst.courses[0]?.approxFee.toLocaleString()} / yr
+                      {inst.courses.some(course => course.approxFee !== null)
+                        ? inst.courses.filter(course => course.approxFee !== null).map(course => `₹${course.approxFee?.toLocaleString('en-IN')}`).join(', ')
+                        : 'Not provided'}
                     </td>
                   ))}
                 </tr>
@@ -130,61 +136,26 @@ export const ComparePage: React.FC = () => {
                   ))}
                 </tr>
 
-                {/* 4. Faculty Quality Rating */}
                 <tr>
-                  <td className="py-3 px-4 font-semibold text-[#2d4a2d] bg-[#f3f3ef]/40">Faculty Quality</td>
-                  {comparedInstitutes.map((inst) => (
-                    <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
-                      {inst.dimensionAverages ? (
-                        <span className="font-bold text-amber-600 font-mono">{inst.dimensionAverages.facultyQuality} / 5</span>
-                      ) : (
-                        <span className="text-[#737373] italic">Not enough review data</span>
-                      )}
-                    </td>
-                  ))}
+                  <th scope="row" className="py-3 px-4 text-left bg-[#f3f3ef]/40">Courses and exams</th>
+                  {comparedInstitutes.map(inst => <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
+                    {inst.courses.map(course => `${course.courseName} (${course.examCategory})`).join(', ') || 'Not provided'}
+                  </td>)}
                 </tr>
-
-                {/* 5. Study Material Rating */}
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-[#2d4a2d] bg-[#f3f3ef]/40">Study Material</td>
-                  {comparedInstitutes.map((inst) => (
-                    <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
-                      {inst.dimensionAverages ? (
-                        <span className="font-bold text-amber-600 font-mono">{inst.dimensionAverages.studyMaterial} / 5</span>
-                      ) : (
-                        <span className="text-[#737373] italic">Not enough review data</span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-
-                {/* 6. Doubt Support */}
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-[#2d4a2d] bg-[#f3f3ef]/40">Doubt Support</td>
-                  {comparedInstitutes.map((inst) => (
-                    <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
-                      {inst.dimensionAverages ? (
-                        <span className="font-bold text-amber-600 font-mono">{inst.dimensionAverages.doubtSupport} / 5</span>
-                      ) : (
-                        <span className="text-[#737373] italic">Not enough review data</span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
-
-                {/* 7. Fee Transparency */}
-                <tr>
-                  <td className="py-3 px-4 font-semibold text-[#2d4a2d] bg-[#f3f3ef]/40">Fee Transparency</td>
-                  {comparedInstitutes.map((inst) => (
-                    <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
-                      {inst.dimensionAverages ? (
-                        <span className="font-bold text-amber-600 font-mono">{inst.dimensionAverages.feeTransparency} / 5</span>
-                      ) : (
-                        <span className="text-[#737373] italic">Not enough review data</span>
-                      )}
-                    </td>
-                  ))}
-                </tr>
+                {([
+                  ['facultyQuality', 'Faculty quality'], ['studyMaterial', 'Study material'], ['doubtSupport', 'Doubt support'],
+                  ['feeTransparency', 'Fee transparency'], ['batchManagement', 'Batch management'], ['valueForMoney', 'Value for money']
+                ] as const).map(([key, label]) => (
+                  <tr key={key}>
+                    <th scope="row" className="py-3 px-4 text-left bg-[#f3f3ef]/40">{label}</th>
+                    {comparedInstitutes.map(inst => {
+                      const rating = inst.dimensionAverages?.[key];
+                      return <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
+                        {rating == null ? 'Unavailable' : `${rating.toFixed(1)} / 5`}
+                      </td>;
+                    })}
+                  </tr>
+                ))}
 
                 {/* 8. Facilities */}
                 <tr>
@@ -192,6 +163,7 @@ export const ComparePage: React.FC = () => {
                   {comparedInstitutes.map((inst) => (
                     <td key={inst.id} className="py-3 px-4 border-l border-[#e3e3df]">
                       <div className="flex flex-wrap gap-1">
+                        {inst.facilities.length === 0 && 'Not provided'}
                         {inst.facilities.map((fac, idx) => (
                           <span key={idx} className="bg-[#f3f3ef] border border-[#e3e3df] text-[10px] px-2 py-0.5 rounded text-[#2d4a2d]">
                             {fac}

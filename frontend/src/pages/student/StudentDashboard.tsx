@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Institute, Review } from '../../types';
 import { StarRating } from '../../components/common/StarRating';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -23,22 +23,26 @@ export const StudentDashboard: React.FC = () => {
   const [myReviews, setMyReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const [error, setError] = useState('');
   useEffect(() => {
-    loadData();
+    let current = true;
+    setLoading(true);
+    setError('');
+    Promise.all([Promise.all(shortlist.map(id => api.getInstituteById(id))), api.getReviewsByStudent()])
+      .then(([institutes, reviews]) => {
+        if (!current) return;
+        setShortlistedInsts(institutes.filter((item): item is Institute => !!item));
+        setMyReviews(reviews);
+      }).catch(err => {
+        if (current) setError(errorMessage(err));
+      }).finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => { current = false; };
   }, [shortlist]);
 
-  const loadData = async () => {
-    setLoading(true);
-    const all = await api.getInstitutes();
-    const filteredShortlist = all.filter((i) => shortlist.includes(i.id));
-    setShortlistedInsts(filteredShortlist);
-
-    if (user?.email) {
-      const userRevs = await api.getReviewsByStudent(user.email);
-      setMyReviews(userRevs);
-    }
-    setLoading(false);
-  };
+  if (loading) return <p className="p-8 text-center" role="status">Loading student dashboard…</p>;
+  if (error) return <p className="p-8 text-center text-rose-700" role="alert">{error}</p>;
 
   return (
     <div className="min-h-screen bg-[#fafaf7] text-[#0f1a0f] py-10 px-4 sm:px-6 lg:px-8">

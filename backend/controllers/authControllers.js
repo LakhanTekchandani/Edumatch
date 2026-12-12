@@ -1,377 +1,118 @@
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
+const bcrypt = require('bcryptjs');
+const User = require('../models/User');
+const Institute = require('../models/Institute');
+const { issueCode, consumeCode } = require('../services/otp');
+const { sessionToken } = require('../services/auth');
+const { email, fail, password, phone, text } = require('../services/validation');
 
-const User = require("../models/User");
-const OTP = require("../models/OTP");
+function accountRole(value) {
+    if (value !== 'student' && value !== 'institute') fail(400, 'Select an account type.');
+    return value;
+}
 
+async function ensureInstitute(user) {
+    if (user.role !== 'institute') return null;
+    return Institute.findOneAndUpdate(
+        { userid: user._id },
+        { $setOnInsert: { name: user.fullName, contactEmail: user.email, contactPhone: user.mobileNumber } },
+        { upsert: true, returnDocument: 'after' }
+    );
+}
 
-// =========================
-// REGISTER USER
-// =========================
+async function publicAccount(user) {
+    const institute = await ensureInstitute(user);
+    return { id: user.id, name: user.fullName, email: user.email, mobile: user.mobileNumber,
+        role: user.role, instituteId: institute?.id };
+}
 
-const registerUser = async (req, res) => {
-    try {
-
-        const {
-            fullName,
-            email,
-            password,
-            mobileNumber,
-            role
-        } = req.body;
-
-
-        // Validation
-        if (!fullName || !email || !password || !mobileNumber || !role) {
-            return res.status(400).json({
-                success: false,
-                message: "All fields are required"
-            });
+async function registerUser(req, res) {
+    const body = req.body ?? {};
+    const address = email(body.email);
+    const role = accountRole(body.role);
+    const secret = password(body.password);
+    const fullName = text(body.fullName, 'name');
+    const mobileNumber = phone(body.mobileNumber);
+    let user = await User.findOne({ email: address }).select('+passwordHash +password');
+    if (user) {
+        const hash = user.passwordHash || user.password;
+        if (user.role !== role || user.isEmailVerified || !hash || !await bcrypt.compare(secret, hash)) {
+            fail(409, 'This account already exists. Log in or recover your password.');
         }
-
-
-        // Check existing user
-        const existingUser = await User.findOne({ email });
-
-        if (existingUser) {
-            return res.status(400).json({
-                success: false,
-                message: "User already exists"
-            });
-        }
-
-
-        // Hash password
-        const passwordHash = await bcrypt.hash(password, 10);
-
-
-        // Create user
-        const user = await User.create({
-            fullName,
-            email,
-            passwordHash,
-            mobileNumber,
-            role
-        });
-
-
-        // Generate 6 digit OTP
-        const otp = Math.floor(
-            100000 + Math.random() * 900000
-        );
-
-
-        // Hash OTP
-        const otpHash = await bcrypt.hash(
-            otp.toString(),
-            10
-        );
-
-
-        // OTP expires in 5 minutes
-        const expiresAt = new Date(
-            Date.now() + 5 * 60 * 1000
-        );
-
-
-        // Save OTP
-        await OTP.create({
-            userId: user._id,
-            otpHash,
-            purpose: "registration",
-            expiresAt,
-            attempts: 0,
-            used: false
-        });
-
-
-        return res.status(201).json({
-            success: true,
-            message: "Registration successful. OTP sent for verification."
-        });
-
-    } catch (error) {
-
-        console.error("Registration Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Server error"
-        });
+    } else {
+        user = await User.create({ fullName, email: address, role, mobileNumber,
+            passwordHash: await bcrypt.hash(secret, 12) });
     }
-};
+    await ensureInstitute(user);
+    await issueCode(user, 'registration');
+    res.status(202).json({ purpose: 'registration' });
+}
 
-
-// =========================
-// LOGIN USER
-// =========================
-
-const loginUser = async (req, res) => {
-    try {
-
-        const {
-            email,
-            password,
-            role
-        } = req.body;
-
-
-        // Validation
-        if (!email || !password || !role) {
-            return res.status(400).json({
-                success: false,
-                message: "All fields are required"
-            });
-        }
-
-
-        // Find user
-        const user = await User.findOne({ email });
-
-        if (!user) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-
-        // Check role
-        if (user.role !== role) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid role"
-            });
-        }
-
-
-        // Check password
-        const isPasswordValid = await bcrypt.compare(
-            password,
-            user.passwordHash
-        );
-
-        if (!isPasswordValid) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid email or password"
-            });
-        }
-
-
-        // Check email verification
-        if (!user.isEmailVerified) {
-            return res.status(403).json({
-                success: false,
-                message: "Please verify your email first"
-            });
-        }
-
-
-        // Generate OTP
-        const otp = Math.floor(
-            100000 + Math.random() * 900000
-        );
-
-
-        // Hash OTP
-        const otpHash = await bcrypt.hash(
-            otp.toString(),
-            10
-        );
-
-
-        // OTP expiry
-        const expiresAt = new Date(
-            Date.now() + 5 * 60 * 1000
-        );
-
-
-        // Save OTP
-        await OTP.create({
-            userId: user._id,
-            otpHash,
-            purpose: "login",
-            expiresAt,
-            attempts: 0,
-            used: false
-        });
-
-
-        return res.status(200).json({
-            success: true,
-            message: "Login OTP sent successfully"
-        });
-
-    } catch (error) {
-
-        console.error("Login Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Server error"
-        });
+async function loginUser(req, res) {
+    const body = req.body ?? {};
+    const address = email(body.email);
+    const role = accountRole(body.role);
+    const secret = body.password;
+    if (typeof secret !== 'string' || !secret || Buffer.byteLength(secret) > 72) fail(400, 'Enter your password.');
+    const user = await User.findOne({ email: address }).select('+passwordHash +password');
+    const hash = user?.passwordHash || user?.password;
+    if (!hash || user.role !== role || !await bcrypt.compare(secret, hash)) {
+        fail(401, 'Email, password, or account type is incorrect.');
     }
-};
+    const purpose = user.isEmailVerified ? 'login' : 'registration';
+    await issueCode(user, purpose);
+    res.status(202).json({ purpose });
+}
 
-
-// =========================
-// VERIFY OTP
-// =========================
-
-const verifyOTP = async (req, res) => {
-    try {
-
-        const {
-            email,
-            otp,
-            purpose
-        } = req.body;
-
-
-        // Validation
-        if (!email || !otp || !purpose) {
-            return res.status(400).json({
-                success: false,
-                message: "All fields are required"
-            });
-        }
-
-
-        // Find user
-        const user = await User.findOne({ email });
-
-        if (!user) {
-            return res.status(400).json({
-                success: false,
-                message: "User not found"
-            });
-        }
-
-
-        // Find latest unused OTP
-        const otpData = await OTP.findOne({
-            userId: user._id,
-            purpose,
-            used: false
-        }).sort({ createdAt: -1 });
-
-
-        if (!otpData) {
-            return res.status(400).json({
-                success: false,
-                message: "OTP not found"
-            });
-        }
-
-
-        // Check expiry
-        if (new Date() > otpData.expiresAt) {
-            return res.status(400).json({
-                success: false,
-                message: "OTP has expired"
-            });
-        }
-
-
-        // Check OTP
-        const isOTPValid = await bcrypt.compare(
-            otp.toString(),
-            otpData.otpHash
-        );
-
-
-        if (!isOTPValid) {
-
-            otpData.attempts += 1;
-
-            await otpData.save();
-
-            return res.status(400).json({
-                success: false,
-                message: "Invalid OTP"
-            });
-        }
-
-
-        // Mark OTP as used
-        otpData.used = true;
-
-        await otpData.save();
-
-
-        // =========================
-        // REGISTRATION OTP
-        // =========================
-
-        if (purpose === "registration") {
-
-            user.isEmailVerified = true;
-
-            await user.save();
-
-            return res.status(200).json({
-                success: true,
-                message: "Email verified successfully"
-            });
-        }
-
-
-        // =========================
-        // LOGIN OTP
-        // =========================
-
-        if (purpose === "login") {
-
-            const token = jwt.sign(
-                {
-                    userId: user._id,
-                    role: user.role
-                },
-                process.env.JWT_SECRET,
-                {
-                    expiresIn: "7d"
-                }
-            );
-
-
-            return res.status(200).json({
-                success: true,
-                message: "Login successful",
-                token,
-                user: {
-                    id: user._id,
-                    fullName: user.fullName,
-                    email: user.email,
-                    role: user.role
-                }
-            });
-        }
-
-
-        return res.status(400).json({
-            success: false,
-            message: "Invalid OTP purpose"
-        });
-
-    } catch (error) {
-
-        console.error("OTP Verification Error:", error);
-
-        return res.status(500).json({
-            success: false,
-            message: "Server error"
-        });
+async function verifyOTP(req, res) {
+    const body = req.body ?? {};
+    const address = email(body.email);
+    const { purpose, code } = body;
+    if (!['registration', 'login'].includes(purpose)) fail(400, 'Select a valid verification purpose.');
+    const user = await User.findOne({ email: address });
+    if (!user || (purpose === 'login' && !user.isEmailVerified)) fail(400, 'Code is invalid or expired.');
+    await consumeCode(user, purpose, code);
+    if (purpose === 'registration' && !user.isEmailVerified) {
+        user.isEmailVerified = true;
+        await user.save();
     }
-};
+    res.json({ user: await publicAccount(user), token: sessionToken(user) });
+}
 
+async function requestReset(req, res) {
+    const user = await User.findOne({ email: email(req.body?.email), isEmailVerified: true });
+    if (user) {
+        try {
+            await issueCode(user, 'reset');
+        } catch (error) {
+            if (error.status !== 429) console.error('Password reset delivery failed', error.status ?? 500);
+        }
+    }
+    res.status(202).json({ accepted: true });
+}
 
-// =========================
-// EXPORT
-// =========================
+async function resetPassword(req, res) {
+    const body = req.body ?? {};
+    const secret = password(body.password);
+    const user = await User.findOne({ email: email(body.email), isEmailVerified: true });
+    if (!user) fail(400, 'Code is invalid or expired.');
+    await consumeCode(user, 'reset', body.code);
+    await User.updateOne({ _id: user._id }, {
+        $set: { passwordHash: await bcrypt.hash(secret, 12) },
+        $unset: { password: '' },
+        $inc: { tokenVersion: 1 }
+    });
+    res.json({ success: true });
+}
 
-module.exports = {
-    registerUser,
-    loginUser,
-    verifyOTP
-};
+async function getSession(req, res) {
+    res.json(await publicAccount(req.user));
+}
+
+async function updateAccount(req, res) {
+    req.user.fullName = text(req.body?.name, 'name');
+    req.user.mobileNumber = phone(req.body?.mobile);
+    await req.user.save();
+    res.json(await publicAccount(req.user));
+}
+
+module.exports = { registerUser, loginUser, verifyOTP, requestReset, resetPassword, getSession, updateAccount };

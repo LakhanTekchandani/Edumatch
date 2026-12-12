@@ -22,8 +22,8 @@ const reviewReportSchema = new mongoose.Schema(
 
         status: {
             type: String,
-            enum: ["pending", "reviewed", "resolved", "dismissed"],
-            default: "pending"
+            enum: ["submitted", "pending", "reviewed", "resolved", "dismissed"],
+            default: "submitted"
         },
 
         adminRemarks: {
@@ -35,5 +35,7 @@ const reviewReportSchema = new mongoose.Schema(
         timestamps: true
     }
 );
+
+reviewReportSchema.index({ studentId: 1, reviewId: 1 }, { unique: true });
 
 module.exports = mongoose.model("ReviewReport", reviewReportSchema);

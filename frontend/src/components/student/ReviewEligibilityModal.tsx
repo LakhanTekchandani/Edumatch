@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { useNavigate } from 'react-router-dom';
+import { api, errorMessage } from '../../services/api';
 import { ReviewEligibilityState, Institute, StudentAssociation } from '../../types';
 import {
   ShieldCheck,
@@ -29,7 +30,9 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
   onClose,
   onReviewSubmitted
 }) => {
-  const { user, isAuthenticated, loginAsStudent } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const [reviewGrant, setReviewGrant] = useState('');
   const { showToast } = useApp();
 
   const [eligibilityState, setEligibilityState] = useState<ReviewEligibilityState>('not_logged_in');
@@ -44,53 +47,61 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
   // Unlocked form modal
   const [showReviewForm, setShowReviewForm] = useState<boolean>(false);
 
-  // Check eligibility on open
   React.useEffect(() => {
     if (!isOpen) return;
-    checkState();
-  }, [isOpen, user]);
-
-  const checkState = async () => {
-    setLoading(true);
+    let current = true;
+    setOtpCode('');
     setOtpError('');
+    setReviewGrant('');
+    setShowReviewForm(false);
     if (!isAuthenticated || !user) {
       setEligibilityState('not_logged_in');
-      setLoading(false);
       return;
     }
-
-    const result = await api.checkEligibility(user.email, institute.id);
-    setEligibilityState(result.state);
-    setAssociation(result.association);
-    setReason(result.reason || '');
-    setLoading(false);
-  };
+    setLoading(true);
+    api.checkEligibility(institute.id).then(result => {
+      if (!current) return;
+      setEligibilityState(result.state);
+      setAssociation(result.association);
+      setReason(result.reason || '');
+    }).catch(error => {
+      if (!current) return;
+      setEligibilityState('no_association_found');
+      setReason(errorMessage(error));
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [isOpen, user, isAuthenticated, institute.id]);
 
   const handleSendOTP = async () => {
     if (!user?.email) return;
     setLoading(true);
     setOtpError('');
-    await api.sendOTP(user.email);
-    setEligibilityState('otp_sent');
-    setLoading(false);
-    showToast('OTP Sent', `6-digit verification code sent to ${user.email}`, 'info');
+    try {
+      await api.sendOTP(institute.id);
+      setEligibilityState('otp_sent');
+      showToast('Code sent', `A six-digit code was sent to ${user.email}.`, 'info');
+    } catch (error) {
+      setOtpError(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerifyOTP = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user?.email) return;
+  const handleVerifyOTP = async (event: React.FormEvent) => {
+    event.preventDefault();
     setLoading(true);
     setOtpError('');
-
-    const res = await api.verifyOTP(user.email, otpCode);
-    setLoading(false);
-
-    if (res.success) {
+    try {
+      const result = await api.verifyOTP(institute.id, otpCode);
+      setReviewGrant(result.reviewGrant);
       setEligibilityState('verified_form_unlocked');
-      showToast('Enrolment Verified!', 'Review submission form unlocked.', 'success');
       setShowReviewForm(true);
-    } else {
-      setOtpError(res.message);
+    } catch (error) {
+      setOtpError(errorMessage(error));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -116,6 +127,7 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
 
         {/* Modal Body State Switcher */}
         <div className="py-6">
+          {otpError && eligibilityState !== 'otp_sent' && <p role="alert" className="mb-4 text-sm text-rose-700">{otpError}</p>}
           {loading ? (
             <div className="flex flex-col items-center justify-center py-10 space-y-3">
               <Loader2 className="w-8 h-8 text-[#128C7E] animate-spin" />
@@ -131,17 +143,14 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
                   </div>
                   <h4 className="font-semibold text-lg text-[#0f1a0f]">Student Login Required</h4>
                   <p className="text-xs text-[#737373] leading-relaxed max-w-sm mx-auto">
-                    To maintain 100% review integrity, reviews on EduMatch are restricted to enrolled students.
+                    Only students with an active enrolment can write a review.
                   </p>
                   <div className="pt-2 flex flex-col gap-2">
                     <button
-                      onClick={() => {
-                        loginAsStudent();
-                        checkState();
-                      }}
+                      onClick={() => navigate('/login', { state: { next: `/institutes/${institute.id}` } })}
                       className="w-full py-2.5 rounded-xl bg-[#128C7E] hover:bg-[#075E54] text-white text-xs font-semibold shadow-xs transition-colors"
                     >
-                      Log In as Demo Student (Instant)
+                      Log in as a student
                     </button>
                     <p className="text-[11px] text-[#737373]">
                       Or use your verified student email account.
@@ -225,12 +234,9 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
                       maxLength={6}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                      placeholder="e.g. 123456"
+                      autoComplete="one-time-code" inputMode="numeric" aria-label="Review verification code"
                       className="w-48 mx-auto text-center tracking-[0.5em] font-mono text-xl font-bold bg-white text-[#128C7E] border border-[#25D366]/50 rounded-lg py-2 focus:outline-none focus:ring-2 focus:ring-[#25D366]"
                     />
-                    <div className="text-[11px] text-[#737373]">
-                      Demo test code: <span className="font-mono text-[#128C7E] font-bold">123456</span> (or any 6-digit number ending in even digit)
-                    </div>
                   </div>
 
                   {otpError && (
@@ -241,7 +247,7 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
                   )}
 
                   <div className="flex items-center justify-between text-xs text-[#737373]">
-                    <span>Code expires in 05:00</span>
+                    <span>Code expires after five minutes</span>
                     <button
                       type="button"
                       onClick={handleSendOTP}
@@ -307,6 +313,7 @@ export const ReviewEligibilityModal: React.FC<ReviewEligibilityModalProps> = ({
         <ReviewFormModal
           institute={institute}
           association={association}
+          reviewGrant={reviewGrant}
           isOpen={showReviewForm}
           onClose={() => {
             setShowReviewForm(false);

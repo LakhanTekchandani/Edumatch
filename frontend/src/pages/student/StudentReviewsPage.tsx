@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, errorMessage } from '../../services/api';
 import { Review, DimensionRatings } from '../../types';
 import { StarRating } from '../../components/common/StarRating';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -28,8 +28,10 @@ interface EditReviewModalProps {
 
 const EditReviewModal: React.FC<EditReviewModalProps> = ({ review, onClose, onSaved }) => {
   const { showToast } = useApp();
-  const [overallRating, setOverallRating] = useState<number>(review.overallRating);
-  const [dimensions, setDimensions] = useState<DimensionRatings>({ ...review.dimensions });
+  const [overallRating, setOverallRating] = useState<number>(review.overallRating ?? 0);
+  const [dimensions, setDimensions] = useState<DimensionRatings>(() => Object.fromEntries(
+    Object.entries(review.dimensions).map(([key, value]) => [key, value ?? 0])
+  ) as unknown as DimensionRatings);
   const [writtenReview, setWrittenReview] = useState<string>(review.writtenReview);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -192,9 +194,15 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({ review, onClose
 
   const handleDelete = async () => {
     setDeleting(true);
-    await api.deleteReview(review.id);
-    showToast('Review Deleted', 'Your review has been permanently deleted.', 'success');
-    onDeleted();
+    try {
+      await api.deleteReview(review.id);
+      showToast('Review deleted', undefined, 'success');
+      onDeleted();
+    } catch (error) {
+      showToast('Could not delete review', errorMessage(error), 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -247,6 +255,7 @@ const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({ review, onClose
 
 export const StudentReviewsPage: React.FC = () => {
   const { user } = useAuth();
+  const { showToast } = useApp();
 
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -254,17 +263,21 @@ export const StudentReviewsPage: React.FC = () => {
   const [editingReview, setEditingReview] = useState<Review | null>(null);
   const [deletingReview, setDeletingReview] = useState<Review | null>(null);
 
-  const loadReviews = async () => {
+  const loadReviews = useCallback(async () => {
     if (!user?.email) return;
     setLoading(true);
-    const data = await api.getReviewsByStudent(user.email);
-    setReviews(data);
-    setLoading(false);
-  };
+    try {
+      setReviews(await api.getReviewsByStudent());
+    } catch (error) {
+      showToast('Could not load reviews', errorMessage(error), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.email, showToast]);
 
   useEffect(() => {
-    loadReviews();
-  }, [user]);
+    void loadReviews();
+  }, [loadReviews]);
 
   const handleEditSaved = () => {
     setEditingReview(null);

@@ -1,14 +1,12 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { lazy, Suspense } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { ToastContainer } from './components/common/Toast';
-import { MandatoryRegisterModal } from './components/auth/MandatoryRegisterModal';
 
 // Public Pages
-import { LandingPage } from './pages/public/LandingPage';
 import { ExplorePage } from './pages/public/ExplorePage';
 import { InstituteDetailPage } from './pages/public/InstituteDetailPage';
 import { HowItWorksPage } from './pages/public/HowItWorksPage';
@@ -33,21 +31,25 @@ import { AssociationManagerPage } from './pages/institute/AssociationManagerPage
 import { InstituteReviewsPage } from './pages/institute/InstituteReviewsPage';
 import { InstituteSettingsPage } from './pages/institute/InstituteSettingsPage';
 
-// Protected Route for Students
-const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { role } = useAuth();
-  if (role === 'institute') return <Navigate to="/institute/dashboard" replace />;
-  // For demo & prompt testing flexibility, if visitor clicks student dashboard, we auto-redirect to login or allow
+const LandingPage = lazy(() => import('./pages/public/LandingPage').then(module => ({ default: module.LandingPage })));
+
+const ProtectedRoute: React.FC<{ children: React.ReactNode; required: 'student' | 'institute' }> = ({ children, required }) => {
+  const { role, loading, sessionError } = useAuth();
+  const { pathname, search } = useLocation();
+  if (loading) return <p className="p-8 text-center" role="status">Checking session…</p>;
+  if (sessionError) return <div className="p-8 text-center" role="alert">
+    <p>{sessionError}</p>
+    <button className="text-[#075E54] underline mt-2" onClick={() => window.location.reload()}>Retry</button>
+  </div>;
+  if (role === 'visitor') return <Navigate to="/login" state={{ next: pathname + search, role: required }} replace />;
+  if (role !== required) return <Navigate to={`/${role}/dashboard`} replace />;
   return <>{children}</>;
 };
 
-// Protected Route for Institutes
-const InstituteRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { role } = useAuth();
-  if (role === 'student') return <Navigate to="/student/dashboard" replace />;
-  if (role === 'visitor') return <Navigate to="/login" replace />;
-  return <>{children}</>;
-};
+const StudentRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =>
+  <ProtectedRoute required="student">{children}</ProtectedRoute>;
+const InstituteRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =>
+  <ProtectedRoute required="institute">{children}</ProtectedRoute>;
 
 export function App() {
   return (
@@ -59,9 +61,9 @@ export function App() {
             <main className="flex-1">
               <Routes>
                 {/* PUBLIC ROUTES */}
-                <Route path="/" element={<LandingPage />} />
-                <Route path="/explore" element={<ExplorePage />} />
-                <Route path="/institutes/:id" element={<InstituteDetailPage />} />
+                <Route path="/" element={<Suspense fallback={<p className="p-8 text-center" role="status">Loading EduMatch…</p>}><LandingPage /></Suspense>} />
+                <Route path="/explore" element={<StudentRoute><ExplorePage /></StudentRoute>} />
+                <Route path="/institutes/:id" element={<StudentRoute><InstituteDetailPage /></StudentRoute>} />
                 <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterPage />} />
@@ -86,7 +88,7 @@ export function App() {
                     </StudentRoute>
                   }
                 />
-                <Route path="/student/compare" element={<ComparePage />} />
+                <Route path="/student/compare" element={<StudentRoute><ComparePage /></StudentRoute>} />
                 <Route
                   path="/student/reviews"
                   element={
@@ -160,7 +162,6 @@ export function App() {
             </main>
             <Footer />
             <ToastContainer />
-            <MandatoryRegisterModal />
           </div>
         </Router>
       </AppProvider>

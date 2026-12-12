@@ -13,4 +13,6 @@ const shortlist = new mongoose.Schema({
     }
 },{timestamps:true})
 
+shortlist.index({ studentId: 1, instituteId: 1 }, { unique: true });
+
 module.exports=mongoose.model("Shortlist",shortlist)

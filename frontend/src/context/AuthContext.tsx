@@ -1,119 +1,68 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { User, UserRole } from '../types';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { User, UserRole } from '../types';
+import { api, ApiError, errorMessage, getToken, setToken } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
   role: UserRole;
   isAuthenticated: boolean;
-  loginAsStudent: (email?: string, name?: string) => void;
-  loginAsInstitute: (email?: string, instituteId?: string) => void;
+  loading: boolean;
+  sessionError: string;
+  signIn: (session: { token: string; user: User }) => void;
+  updateAccount: (data: { name: string; mobile: string }) => Promise<void>;
   logout: () => void;
-  registerStudent: (data: { name: string; email: string; mobile: string }) => void;
-  registerInstitute: (data: { name: string; email: string; phone: string }) => { user: User; instituteId: string };
-  switchRole: (newRole: UserRole) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const STORAGE_AUTH = 'edumatch_auth_user';
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_AUTH);
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(() => !!getToken());
+  const [sessionError, setSessionError] = useState('');
+
+  function logout() {
+    setToken();
+    setUser(null);
+    setSessionError('');
+  }
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem(STORAGE_AUTH, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(STORAGE_AUTH);
+    let current = true;
+    window.addEventListener('edumatch:session-expired', logout);
+    const token = getToken();
+    if (token) {
+      api.session().then(account => {
+        if (current && getToken() === token) setUser(account);
+      }).catch(error => {
+        if (!current || getToken() !== token) return;
+        if (error instanceof ApiError && error.status === 401) logout();
+        else setSessionError(errorMessage(error));
+      }).finally(() => {
+        if (current) setLoading(false);
+      });
     }
-  }, [user]);
-
-  const role: UserRole = user ? user.role : 'visitor';
-  const isAuthenticated = user !== null;
-
-  const loginAsStudent = (email = 'student@edumatch.com', name = 'Aman Deep') => {
-    const studentUser: User = {
-      id: 'usr-student-1',
-      email,
-      name,
-      role: 'student',
-      mobile: '+91 98765 00112'
+    return () => {
+      current = false;
+      window.removeEventListener('edumatch:session-expired', logout);
     };
-    setUser(studentUser);
+  }, []);
+
+  const signIn: AuthContextType['signIn'] = session => {
+    setToken(session.token);
+    setUser(session.user);
+    setSessionError('');
+    setLoading(false);
   };
 
-  const loginAsInstitute = (email = 'admissions@apexkota.edu.in', instituteId = 'inst-1') => {
-    const instUser: User = {
-      id: 'usr-inst-1',
-      email,
-      name: 'Apex Academy Admin',
-      role: 'institute',
-      instituteId,
-      mobile: '+91 98765 43210'
-    };
-    setUser(instUser);
-  };
-
-  const logout = () => {
-    setUser(null);
-  };
-
-  const registerStudent = (data: { name: string; email: string; mobile: string }) => {
-    const newUser: User = {
-      id: 'usr-' + Date.now(),
-      email: data.email,
-      name: data.name,
-      role: 'student',
-      mobile: data.mobile
-    };
-    setUser(newUser);
-  };
-
-  const registerInstitute = (data: { name: string; email: string; phone: string }) => {
-    const newInstId = 'inst-' + Date.now();
-    const newUser: User = {
-      id: 'usr-' + Date.now(),
-      email: data.email,
-      name: data.name,
-      role: 'institute',
-      instituteId: newInstId,
-      mobile: data.phone
-    };
-    setUser(newUser);
-    return { user: newUser, instituteId: newInstId };
-  };
-
-  const switchRole = (newRole: UserRole) => {
-    if (newRole === 'visitor') {
-      setUser(null);
-    } else if (newRole === 'student') {
-      loginAsStudent();
-    } else if (newRole === 'institute') {
-      loginAsInstitute();
-    }
+  const updateAccount: AuthContextType['updateAccount'] = async data => {
+    const token = getToken();
+    const account = await api.updateAccount(data);
+    if (token === getToken()) setUser(account);
   };
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role,
-        isAuthenticated,
-        loginAsStudent,
-        loginAsInstitute,
-        logout,
-        registerStudent,
-        registerInstitute,
-        switchRole
-      }}
-    >
+    <AuthContext.Provider value={{ user, role: user?.role ?? 'visitor', isAuthenticated: !!user,
+      loading, sessionError, signIn, logout, updateAccount }}>
       {children}
     </AuthContext.Provider>
   );
@@ -121,8 +70,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within an AuthProvider');
   return context;
 };

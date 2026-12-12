@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
-import { X, Flag, CheckCircle2 } from 'lucide-react';
+import { api, errorMessage } from '../../services/api';
+import { X, Flag } from 'lucide-react';
 
 interface ReportReviewModalProps {
   reviewId: string;
@@ -11,17 +11,24 @@ interface ReportReviewModalProps {
 
 export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({ reviewId, isOpen, onClose }) => {
   const { showToast } = useApp();
+  const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<string>('Suspicious');
   const [explanation, setExplanation] = useState<string>('');
-  const [submitted, setSubmitted] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await api.reportReview(reviewId, reason, explanation);
-    setSubmitted(true);
-    showToast('Report Submitted', 'Thanks. Your report has been submitted to moderation.', 'info');
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.reportReview(reviewId, reason, explanation);
+      showToast('Report submitted', undefined, 'success');
+      onClose();
+    } catch (error) {
+      showToast('Could not submit report', errorMessage(error), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -37,21 +44,6 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({ reviewId, 
           </button>
         </div>
 
-        {submitted ? (
-          <div className="py-8 text-center space-y-3">
-            <CheckCircle2 className="w-12 h-12 text-[#1a7a45] mx-auto" />
-            <h4 className="font-bold text-[#0f1a0f] text-base">Thanks! Report Received</h4>
-            <p className="text-xs text-[#737373]">
-              Our automated system and review team will investigate this report to preserve platform integrity.
-            </p>
-            <button
-              onClick={onClose}
-              className="mt-4 px-5 py-2 rounded-xl bg-[#128C7E] text-white text-xs font-semibold"
-            >
-              Done
-            </button>
-          </div>
-        ) : (
           <form onSubmit={handleSubmit} className="py-4 space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#2d4a2d] mb-1">Reason for Report</label>
@@ -88,14 +80,13 @@ export const ReportReviewModal: React.FC<ReportReviewModalProps> = ({ reviewId, 
                 Cancel
               </button>
               <button
-                type="submit"
+                type="submit" disabled={busy}
                 className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shadow-xs transition-colors"
               >
                 Submit Report
               </button>
             </div>
           </form>
-        )}
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ const reviewSchema = new mongoose.Schema(
         },
 
         ratings: {
+            doubtSupport: { type: Number, min: 1, max: 5 },
+            valueForMoney: { type: Number, min: 1, max: 5 },
             facultyQuality: {
                 type: Number,
                 required: true
@@ -36,6 +38,10 @@ const reviewSchema = new mongoose.Schema(
             }
         },
 
+        overallRating: { type: Number, min: 1, max: 5 },
+        courseExam: String,
+        batchYear: String,
+        examCategory: String,
         comment: {
             type: String,
             required: true,
@@ -45,7 +51,7 @@ const reviewSchema = new mongoose.Schema(
         status: {
             type: String,
             enum: ["pending", "approved", "rejected"],
-            default: "pending"
+            default: "approved"
         }
     },
     {
