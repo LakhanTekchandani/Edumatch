@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 module.exports = async function connectDB() {
-    if (!process.env.MONGO_URI) throw new Error('Set MONGO_URI before starting EduMatch.');
-    await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000 });
+    const uri = process.env.MONGO_URI?.trim();
+    if (!uri) {
+        throw Object.assign(new Error('Set MONGO_URI before starting EduMatch.'), {
+            code: 'MISSING_DATABASE_URI'
+        });
+    }
+    await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
 };

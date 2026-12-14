@@ -1,6 +1,7 @@
 import type { DimensionRatings, Institute, Review, ReviewEligibilityState, StudentAssociation, User, VerificationDocument } from '../types';
 
-const base = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const configuredBase = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '') || '/api';
+const base = /^https?:\/\/[^/?#]+$/i.test(configuredBase) ? `${configuredBase}/api` : configuredBase;
 const tokenKey = 'edumatch_session';
 export const getToken = () => sessionStorage.getItem(tokenKey);
 export const setToken = (token?: string) => token

@@ -1,4 +1,5 @@
-require('dotenv').config({ quiet: true });
+const path = require('node:path');
+require('dotenv').config({ path: path.join(__dirname, '.env'), quiet: true });
 const express = require('express');
 const mongoose = require('mongoose');
 const connectDB = require('./config/db');
@@ -52,10 +53,13 @@ async function requireDatabase(req, res, next) {
         await ensureDatabaseReady();
         next();
     } catch (error) {
-        const reason = !process.env.MONGO_URI ? 'Missing MONGO_URI' : error.code === 'INVALID_JWT_SECRET'
-            ? error.code : error.name;
-        console.error('EduMatch API initialization failed', reason);
-        res.status(503).json({ status: 'unavailable' });
+        const configurationRequired = ['INVALID_JWT_SECRET', 'MISSING_DATABASE_URI'].includes(error.code);
+        console.error('EduMatch API initialization failed', configurationRequired ? error.code : error.name);
+        const code = configurationRequired ? 'CONFIGURATION_REQUIRED' : 'DATABASE_UNAVAILABLE';
+        const message = configurationRequired
+            ? 'The EduMatch backend needs configuration before it can accept requests.'
+            : 'EduMatch could not connect to its database. Please try again later.';
+        res.status(503).json({ status: 'unavailable', code, message });
     }
 }
 app.get(['/', '/api/health'], requireDatabase, (req, res) => {
