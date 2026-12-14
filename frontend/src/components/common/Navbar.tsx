@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApp } from '../../context/AppContext';
@@ -8,6 +8,8 @@ import {
   Scale,
   Bookmark,
   User as UserIcon,
+  ChevronDown,
+  LayoutDashboard,
   LogOut,
   Building2,
   CheckCircle2,
@@ -21,13 +23,42 @@ export const Navbar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+  const [accountMenuLocation, setAccountMenuLocation] = useState<string | null>(null);
+  const accountMenu = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const isStudent = isAuthenticated && role === 'student';
+  const accountMenuOpen = isStudent && accountMenuLocation === location.key;
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accountMenu.current?.contains(event.target)) {
+        setAccountMenuLocation(null);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAccountMenuLocation(null);
+        accountButton.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsidePress);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePress);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [accountMenuOpen]);
 
   const isActive = (path: string) => location.pathname === path;
 
   const handleLogout = () => {
     logout();
+    setAccountMenuLocation(null);
     setMobileMenuOpen(false);
-    navigate('/');
+    navigate(isStudent ? '/login' : '/', { replace: isStudent });
   };
 
   return (
@@ -109,14 +140,6 @@ export const Navbar: React.FC = () => {
                     </span>
                   )}
                 </Link>
-                <Link
-                  to="/student/dashboard"
-                  className={`px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                    isActive('/student/dashboard') ? 'bg-[#128C7E] text-white shadow-sm' : 'text-[#2d4a2d] hover:text-[#0f1a0f] hover:bg-[#f3f3ef]'
-                  }`}
-                >
-                  Student Dashboard
-                </Link>
               </>
             )}
 
@@ -147,7 +170,7 @@ export const Navbar: React.FC = () => {
           </div>
 
           {/* Authentication Actions */}
-          <div className="hidden md:flex items-center space-x-3">
+          <div className={isStudent ? 'hidden' : 'hidden md:flex items-center space-x-3'}>
             {!isAuthenticated ? (
               <>
                 <Link
@@ -169,10 +192,10 @@ export const Navbar: React.FC = () => {
                   For Institutes
                 </Link>
               </>
-            ) : (
+            ) : role === 'institute' ? (
               <div className="flex items-center gap-3">
                 <Link
-                  to={role === 'institute' ? '/institute/settings' : '/student/profile'}
+                  to="/institute/settings"
                   className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#f3f3ef] border border-[#e3e3df] text-xs font-medium text-[#0f1a0f] hover:border-[#25D366]/60 transition-colors"
                 >
                   <UserIcon className="w-4 h-4 text-[#128C7E]" />
@@ -187,14 +210,74 @@ export const Navbar: React.FC = () => {
                   <LogOut className="w-4 h-4" />
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
 
-          {/* Mobile menu trigger */}
-          <div className="flex md:hidden items-center space-x-2">
+          <div className={`flex min-w-0 items-center gap-2 ${isStudent ? '' : 'md:hidden'}`}>
+            {isStudent && (
+              <div ref={accountMenu} className="relative min-w-0">
+                <button
+                  ref={accountButton}
+                  type="button"
+                  aria-label="Student account"
+                  aria-expanded={accountMenuOpen}
+                  aria-controls="student-account-actions"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setAccountMenuLocation(accountMenuOpen ? null : location.key);
+                  }}
+                  className="flex max-w-full items-center gap-2 rounded-lg border border-[#e3e3df] bg-[#f3f3ef] px-2.5 py-2 text-sm font-medium hover:border-[#128C7E] focus-visible:outline-2 focus-visible:outline-[#128C7E]"
+                >
+                  <UserIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-[#128C7E]" />
+                  <span className="hidden max-w-[120px] truncate sm:block">{user?.name || 'Account'}</span>
+                  <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-[#737373] transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                <div
+                  id="student-account-actions"
+                  hidden={!accountMenuOpen}
+                  className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-[#e3e3df] bg-white p-1.5 shadow-lg"
+                >
+                  <Link
+                    to="/student/dashboard"
+                    aria-current={isActive('/student/dashboard') ? 'page' : undefined}
+                    onClick={() => setAccountMenuLocation(null)}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[#f3f3ef] aria-[current=page]:bg-[#d4f0e1]/50 aria-[current=page]:text-[#075E54]"
+                  >
+                    <LayoutDashboard aria-hidden="true" className="h-4 w-4 text-[#128C7E]" />
+                    Student Dashboard
+                  </Link>
+                  <Link
+                    to="/student/profile"
+                    aria-current={isActive('/student/profile') ? 'page' : undefined}
+                    onClick={() => setAccountMenuLocation(null)}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[#f3f3ef] aria-[current=page]:bg-[#d4f0e1]/50 aria-[current=page]:text-[#075E54]"
+                  >
+                    <UserIcon aria-hidden="true" className="h-4 w-4 text-[#128C7E]" />
+                    My Profile
+                  </Link>
+                  <div className="mt-1 border-t border-[#e3e3df] pt-1">
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-700 hover:bg-rose-50"
+                    >
+                      <LogOut aria-hidden="true" className="h-4 w-4" />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-[#2d4a2d] hover:text-[#0f1a0f] rounded-lg bg-[#f3f3ef] border border-[#e3e3df]"
+              type="button"
+              aria-label="Site navigation"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => {
+                setAccountMenuLocation(null);
+                setMobileMenuOpen(!mobileMenuOpen);
+              }}
+              className="p-2 text-[#2d4a2d] hover:text-[#0f1a0f] rounded-lg bg-[#f3f3ef] border border-[#e3e3df] md:hidden"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
@@ -244,13 +327,6 @@ export const Navbar: React.FC = () => {
                 >
                   My Shortlist ({shortlist.length})
                 </Link>
-                <Link
-                  to="/student/dashboard"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block px-3 py-2 rounded-lg text-base font-semibold text-[#128C7E] bg-[#d4f0e1]/50 border border-[#25D366]/30"
-                >
-                  Student Dashboard
-                </Link>
               </>
             )}
 
@@ -281,7 +357,7 @@ export const Navbar: React.FC = () => {
             )}
           </div>
 
-          <div className="pt-3 border-t border-[#e3e3df] space-y-2">
+          {!isStudent && <div className="pt-3 border-t border-[#e3e3df] space-y-2">
             {!isAuthenticated ? (
               <div className="grid grid-cols-2 gap-2">
                 <Link
@@ -313,7 +389,7 @@ export const Navbar: React.FC = () => {
                 </button>
               </div>
             )}
-          </div>
+          </div>}
         </div>
       )}
     </nav>
