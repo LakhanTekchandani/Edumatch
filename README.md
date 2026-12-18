@@ -6,9 +6,17 @@ EduMatch helps students discover verified coaching institutes, compare shortlist
 
 Use Node.js 24 and MongoDB Atlas or a MongoDB replica set. Verification decisions and review submissions use MongoDB transactions.
 
-1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URI`, a random `JWT_SECRET` of at least 32 bytes, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` (a verified Brevo sender), and `CLOUDINARY_URL`.
+1. Copy `backend/.env.example` to `backend/.env`. Set `MONGO_URI`, a random `JWT_SECRET` of at least 32 bytes, `CLOUDINARY_URL`, and the email variables below.
 2. Run `npm ci --prefix backend` and `npm ci --prefix frontend` from the repository root.
 3. In separate terminals, run `npm run dev --prefix backend` and `npm run dev --prefix frontend`. Open the Vite URL. The API health path is `/api/health`.
+
+## Configure email delivery
+
+Set `RESEND_API_KEY` to use Resend. The default sender is `onboarding@resend.dev`, which can deliver test emails to your Resend account email. For signup, login, password reset and review verification with other recipients, verify a sender domain in Resend and set `RESEND_FROM_EMAIL` to an address at that domain.
+
+You can also configure Brevo using `BREVO_API_KEY` and `BREVO_SENDER_EMAIL`. When a Resend API key is configured, EduMatch sends through Resend.
+
+For Vercel, set these variables on the backend project in the Production environment and redeploy.
 
 ## Verify institutes
 
